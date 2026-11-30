@@ -1189,7 +1189,9 @@ export async function accountsRoutes(app: FastifyInstance) {
       if (verifyResult?.tokenType !== "session") {
         return reply.code(400).send({
           success: false,
-          message: "新的 Token 验证失败：请提供可用的 Session Token",
+          message: verifyResult?.tokenType === "apikey"
+            ? "该凭据被识别为 API Key，无法重新绑定 Session；请使用原站个人设置中的系统访问令牌或登录 Cookie"
+            : "未能验证新的 Session 凭据，请检查凭据来源及平台用户 ID",
         });
       }
 

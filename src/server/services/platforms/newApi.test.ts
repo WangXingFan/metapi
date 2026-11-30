@@ -22,6 +22,7 @@ const CHECKIN_CLOUDFLARE_530_TOKEN = 'checkin-cloudflare-530-token';
 const BALANCE_FAIL_TOKEN = 'balance-fail-token';
 const BALANCE_SHIELD_FAILURE_TOKEN = 'balance-shield-failure-token';
 const GROUP_EXPIRED_TOKEN = 'group-expired-token';
+const SYSTEM_ACCESS_TOKEN = 'fresh-system-access-token';
 const SHIELD_LOGIN_USERNAME = 'shield-user';
 const SHIELD_LOGIN_PASSWORD = 'shield-pass';
 const SHIELD_LOGIN_TOKEN = 'login-session-token';
@@ -258,6 +259,20 @@ describe('NewApiAdapter', () => {
       }
 
       if (req.url === '/api/user/self') {
+        if (req.headers.authorization === `Bearer ${SYSTEM_ACCESS_TOKEN}`) {
+          if (req.headers['new-api-user'] !== '4242') {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, message: 'new-api-user 与登录用户不匹配' }));
+            return;
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            success: true,
+            data: { id: 4242, username: 'system-token-user', quota: 1000000, used_quota: 0 },
+          }));
+          return;
+        }
+
         if (typeof req.headers.authorization === 'string' && req.headers.authorization === `Bearer ${BALANCE_SHIELD_FAILURE_TOKEN}`) {
           res.writeHead(200, {
             'Content-Type': 'text/html; charset=utf-8',
@@ -599,6 +614,32 @@ describe('NewApiAdapter', () => {
     expect(result.accessToken || '').toContain(`session=${COOKIE_ONLY_LOGIN_SESSION}`);
     expect(result.accessToken || '').toContain(`acw_sc__v2=${ANYROUTER_CHALLENGE_ACW}`);
     expect(result.accessToken || '').toContain(`cdn_sec_tc=${SHIELD_LOGIN_COOKIE}`);
+  });
+
+  it.each([SYSTEM_ACCESS_TOKEN, `Bearer ${SYSTEM_ACCESS_TOKEN}`])(
+    'verifies a fresh system access token with the supplied user id: %s',
+    async (token) => {
+      const adapter = new NewApiAdapter();
+      const result = await adapter.verifyToken(baseUrl, token, 4242);
+
+      expect(result.tokenType).toBe('session');
+      expect(result.userInfo?.username).toBe('system-token-user');
+      expect(await adapter.getBalance(baseUrl, token, 4242)).toMatchObject({ balance: 2 });
+    },
+  );
+
+  it('uses the supplied user id when reading system access token user info', async () => {
+    const adapter = new NewApiAdapter();
+
+    expect(await adapter.getUserInfo(baseUrl, SYSTEM_ACCESS_TOKEN, 4242))
+      .toMatchObject({ username: 'system-token-user' });
+  });
+
+  it('preserves the upstream verification error for a mismatched user id', async () => {
+    const adapter = new NewApiAdapter();
+
+    await expect(adapter.verifyToken(baseUrl, SYSTEM_ACCESS_TOKEN, 42))
+      .rejects.toThrow('new-api-user 与登录用户不匹配');
   });
 
   it('detects cookie session values as session cookies for anyrouter-like deployments', async () => {

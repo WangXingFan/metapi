@@ -54,8 +54,11 @@ describe('accounts rebind-session api', { timeout: 15_000 }, () => {
     delete process.env.DATA_DIR;
   });
 
-  it('rejects rebinding when token is not verified as session', async () => {
-    verifyTokenMock.mockResolvedValueOnce({ tokenType: 'unknown' });
+  it.each([
+    ['unknown', '未能验证新的 Session 凭据，请检查凭据来源及平台用户 ID'],
+    ['apikey', '该凭据被识别为 API Key，无法重新绑定 Session；请使用原站个人设置中的系统访问令牌或登录 Cookie'],
+  ])('rejects rebinding a %s credential with an actionable message', async (tokenType, message) => {
+    verifyTokenMock.mockResolvedValueOnce({ tokenType });
 
     const site = await db.insert(schema.sites).values({
       name: 'Rebind Site',
@@ -81,6 +84,7 @@ describe('accounts rebind-session api', { timeout: 15_000 }, () => {
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({
       success: false,
+      message,
     });
 
     const latest = await db.select().from(schema.accounts).where(eq(schema.accounts.id, account.id)).get();

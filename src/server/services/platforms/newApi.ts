@@ -53,8 +53,12 @@ export class NewApiAdapter extends BasePlatformAdapter {
     return null;
   }
 
+  private normalizeAccessToken(token: string): string {
+    return token.trim().replace(/^Bearer\s+/i, '').trim();
+  }
+
   private authHeaders(accessToken: string, userId?: number): Record<string, string> {
-    const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
+    const headers: Record<string, string> = { Authorization: `Bearer ${this.normalizeAccessToken(accessToken)}` };
     if (userId) {
       const value = String(userId);
       headers['New-API-User'] = value;
@@ -71,7 +75,7 @@ export class NewApiAdapter extends BasePlatformAdapter {
     const trimmed = (token || '').trim();
     if (!trimmed) return [];
 
-    const raw = trimmed.startsWith('Bearer ') ? trimmed.slice(7).trim() : trimmed;
+    const raw = this.normalizeAccessToken(trimmed);
     const candidates: string[] = [];
 
     if (raw.includes('=')) {
@@ -175,7 +179,7 @@ export class NewApiAdapter extends BasePlatformAdapter {
       if (!ids.includes(n)) ids.push(n);
     };
 
-    const raw = (token || '').trim();
+    const raw = this.normalizeAccessToken(token || '');
     if (!raw) return ids;
 
     const cookieCandidates = this.buildCookieCandidates(raw);
@@ -186,7 +190,7 @@ export class NewApiAdapter extends BasePlatformAdapter {
     }
 
     if (raw && !raw.includes('=')) {
-      sessionValues.add(raw.startsWith('Bearer ') ? raw.slice(7).trim() : raw);
+      sessionValues.add(raw);
     }
 
     for (const sessionValue of sessionValues) {
@@ -780,7 +784,7 @@ export class NewApiAdapter extends BasePlatformAdapter {
       try {
         const { data } = await fetchJsonWithShieldCookieRetry<any>(`${baseUrl}/v1/models`, {
           headers: {
-            Authorization: `Bearer ${token}`,
+            ...this.authHeaders(token),
             Cookie: cookie,
           },
         });
@@ -800,7 +804,7 @@ export class NewApiAdapter extends BasePlatformAdapter {
 
     try {
       const res = await this.fetchJson<any>(`${baseUrl}/v1/models`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: this.authHeaders(token),
       });
       return this.extractOpenAiModels(res);
     } catch {
@@ -821,7 +825,7 @@ export class NewApiAdapter extends BasePlatformAdapter {
 
     try {
       const res = await this.fetchJsonRaw<any>(`${baseUrl}/api/user/self`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: this.authHeaders(accessToken),
       });
       if (res?.success && res?.data?.id) return res.data.id;
     } catch {}
@@ -840,7 +844,7 @@ export class NewApiAdapter extends BasePlatformAdapter {
   override async getUserInfo(baseUrl: string, accessToken: string, platformUserId?: number): Promise<UserInfo | null> {
     try {
       const directRes = await this.fetchJsonRaw<any>(`${baseUrl}/api/user/self`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: this.authHeaders(accessToken, platformUserId),
       });
       if (directRes?.success && directRes?.data) {
         return this.parseUserInfo(directRes.data);
@@ -918,9 +922,15 @@ export class NewApiAdapter extends BasePlatformAdapter {
       return { tokenType: 'apikey', models: openAiModels };
     }
 
+    let failureMessage = '';
+    const rememberFailure = (message?: string | null) => {
+      const text = message?.trim();
+      if (!failureMessage && text) failureMessage = text;
+    };
+
     try {
       const directRes = await this.fetchJsonRaw<any>(`${baseUrl}/api/user/self`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: this.authHeaders(token, platformUserId),
       });
       if (directRes?.success && directRes?.data) {
         const userId = directRes.data.id;
@@ -931,8 +941,9 @@ export class NewApiAdapter extends BasePlatformAdapter {
         return { tokenType: 'session', userInfo, balance, apiToken };
       }
 
-      if (directRes?.message?.includes('New-Api-User')) {
-        const userId = platformUserId || await this.probeUserId(baseUrl, token);
+      rememberFailure(this.extractResponseMessage(directRes));
+      if (!platformUserId && /new-api-user/i.test(this.extractResponseMessage(directRes))) {
+        const userId = await this.probeUserId(baseUrl, token);
         if (userId) {
           const res = await this.fetchJsonRaw<any>(`${baseUrl}/api/user/self`, {
             headers: this.authHeaders(token, userId),
@@ -944,18 +955,14 @@ export class NewApiAdapter extends BasePlatformAdapter {
             try { apiToken = await this.getApiTokenWithUser(baseUrl, token, userId); } catch {}
             return { tokenType: 'session', userInfo, balance, apiToken };
           }
-          if (
-            platformUserId &&
-            typeof res?.message === 'string' &&
-            /娑撳秴灏柊宄緈ismatch/i.test(res.message)
-          ) {
-            return { tokenType: 'unknown' };
-          }
+          failureMessage = this.extractResponseMessage(res) || failureMessage;
         }
       }
-    } catch {}
+    } catch (err) {
+      rememberFailure(this.formatRequestErrorMessage(err));
+    }
 
-    const cookieRes = await this.fetchUserSelfByCookie(baseUrl, token, platformUserId);
+    const cookieRes = await this.fetchUserSelfByCookie(baseUrl, token, platformUserId, rememberFailure);
     if (cookieRes?.success && cookieRes?.data) {
       const userId = cookieRes.data.id;
       const userInfo = this.parseUserInfo(cookieRes.data);
@@ -967,7 +974,7 @@ export class NewApiAdapter extends BasePlatformAdapter {
 
     const cookieUserId = await this.probeAlternateUserIdByCookie(baseUrl, token, platformUserId);
     if (cookieUserId) {
-      const cookieRetry = await this.fetchUserSelfByCookie(baseUrl, token, cookieUserId);
+      const cookieRetry = await this.fetchUserSelfByCookie(baseUrl, token, cookieUserId, rememberFailure);
       if (cookieRetry?.success && cookieRetry?.data) {
         const userInfo = this.parseUserInfo(cookieRetry.data);
         const balance = this.parseBalance(cookieRetry.data);
@@ -977,6 +984,7 @@ export class NewApiAdapter extends BasePlatformAdapter {
       }
     }
 
+    if (failureMessage) throw new Error(failureMessage);
     return { tokenType: 'unknown' };
   }
 
