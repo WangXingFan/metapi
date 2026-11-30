@@ -12,6 +12,7 @@ describe('platformIdentity', () => {
     expect(normalizePlatformAlias('one api')).toBe('one-api');
     expect(normalizePlatformAlias('FlowRealm-Go')).toBe('flowrealm');
     expect(normalizePlatformAlias('EMRank')).toBe('emrank');
+    expect(normalizePlatformAlias('pipi-zhihui')).toBe('pipi');
     expect(normalizePlatformAlias('')).toBe('');
   });
 
@@ -19,6 +20,7 @@ describe('platformIdentity', () => {
     expect(detectPlatformByUrlHint('https://api.openai.com/v1/models')).toBe('openai');
     expect(detectPlatformByUrlHint('https://images.aihappy.indevs.in/#/studio')).toBe('flowrealm');
     expect(detectPlatformByUrlHint('https://emrank.tech')).toBe('emrank');
+    expect(detectPlatformByUrlHint('https://img.pipiwangcom.com/')).toBe('pipi');
     expect(detectPlatformByUrlHint('https://docs.emrank.tech')).toBeUndefined();
     expect(detectPlatformByUrlHint('https://images.aihappy.indevs.in.evil.example')).toBeUndefined();
     expect(detectPlatformByUrlHint('https://evil.example/?next=https://images.aihappy.indevs.in')).toBeUndefined();

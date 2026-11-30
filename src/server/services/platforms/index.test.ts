@@ -61,6 +61,11 @@ describe('getAdapter platform aliases', () => {
     expect((await detectPlatform('https://emrank.tech'))?.platformName).toBe('emrank');
   });
 
+  it('registers Pipi for its platform alias and known URL', async () => {
+    expect(getAdapter('pipi-zhihui')?.platformName).toBe('pipi');
+    expect((await detectPlatform('https://img.pipiwangcom.com/'))?.platformName).toBe('pipi');
+  });
+
   it('returns dedicated anyrouter adapter for anyrouter alias', () => {
     const adapter = getAdapter('anyrouter');
     expect(adapter?.platformName).toBe('anyrouter');

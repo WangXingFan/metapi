@@ -49,6 +49,7 @@ const PLATFORM_OPTIONS = [
   { value: "sub2api", label: "sub2api" },
   { value: "flowrealm", label: "流光绘境（FlowRealm）" },
   { value: "emrank", label: "EMRank" },
+  { value: "pipi", label: "皮皮智绘" },
   { value: "openai", label: "openai" },
   { value: "claude", label: "claude" },
   { value: "gemini", label: "gemini" },
