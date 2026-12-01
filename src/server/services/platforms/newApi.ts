@@ -1020,10 +1020,21 @@ export class NewApiAdapter extends BasePlatformAdapter {
 
     try {
       const headers = this.authHeaders(accessToken, resolvedUserId || undefined);
-
-      const res = await this.fetchJson<any>(`${baseUrl}/api/user/checkin`, {
+      const checkinUrl = `${baseUrl}/api/user/checkin`;
+      const requestOptions: UndiciRequestInit = {
         method: 'POST',
         headers,
+      };
+
+      const res = await this.fetchJson<any>(checkinUrl, requestOptions).catch(async (err: unknown) => {
+        const message = err instanceof Error ? err.message : '';
+        if (!this.isHtmlJsonParseErrorMessage(message) && !this.isShieldChallenge('text/html', message)) {
+          throw err;
+        }
+        // Complete the shield challenge with the original Bearer auth before trying session cookies.
+        const { data } = await fetchJsonWithShieldCookieRetry<any>(checkinUrl, requestOptions);
+        if (!data) throw err;
+        return data;
       });
       if (res?.success) {
         return { success: true, message: res.message || 'checkin success', reward: res.data?.reward?.toString() };

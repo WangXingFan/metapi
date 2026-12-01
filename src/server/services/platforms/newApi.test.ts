@@ -15,6 +15,9 @@ interface RequestSnapshot {
 const COOKIE_SESSION_TOKEN = 'cookie-session-token';
 const COOKIE_REQUIRES_USER_TOKEN = 'cookie-requires-user';
 const CHECKIN_ALREADY_TOKEN = 'checkin-already-token';
+const CHECKIN_BEARER_SHIELDED_TOKEN = 'checkin-bearer-shielded-token';
+const CHECKIN_BEARER_SHIELDED_403_TOKEN = 'checkin-bearer-shielded-403-token';
+const CHECKIN_BEARER_SHIELDED_ALREADY_TOKEN = 'checkin-bearer-shielded-already-token';
 const CHECKIN_INVALID_URL_TOKEN = 'checkin-invalid-url-token';
 const CHECKIN_INVALID_URL_EXPIRED_SESSION_TOKEN = 'checkin-invalid-url-expired-session-token';
 const CHECKIN_INVALID_URL_FORBIDDEN_SESSION_TOKEN = 'checkin-invalid-url-forbidden-session-token';
@@ -426,6 +429,30 @@ describe('NewApiAdapter', () => {
       }
 
       if (req.url === '/api/user/checkin') {
+        const shieldedCheckinTokens = [CHECKIN_BEARER_SHIELDED_TOKEN, CHECKIN_BEARER_SHIELDED_403_TOKEN, CHECKIN_BEARER_SHIELDED_ALREADY_TOKEN];
+        const bearerToken = req.headers.authorization?.replace(/^Bearer /, '');
+        if (bearerToken && shieldedCheckinTokens.includes(bearerToken)) {
+          const cookieHeader = req.headers.cookie || '';
+          if (!cookieHeader.includes(`acw_sc__v2=${ANYROUTER_CHALLENGE_ACW}`)) {
+            res.writeHead(bearerToken === CHECKIN_BEARER_SHIELDED_403_TOKEN ? 403 : 200, {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Set-Cookie': `cdn_sec_tc=${SHIELD_LOGIN_COOKIE}; Path=/; HttpOnly`,
+            });
+            res.end(ANYROUTER_CHALLENGE_HTML);
+            return;
+          }
+          if (req.method !== 'POST' || req.headers['new-api-user'] !== '96626'
+            || !cookieHeader.includes(`cdn_sec_tc=${SHIELD_LOGIN_COOKIE}`)) {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, message: 'missing checkin authentication context' }));
+            return;
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(bearerToken === CHECKIN_BEARER_SHIELDED_ALREADY_TOKEN
+            ? { success: false, message: 'Already checked in today' }
+            : { success: true, message: 'checked-in-ok', data: { reward: 5 } }));
+          return;
+        }
         if (typeof req.headers.authorization === 'string' && req.headers.authorization === `Bearer ${CHECKIN_CLOUDFLARE_530_TOKEN}`) {
           res.writeHead(530, { 'Content-Type': 'text/html; charset=utf-8' });
           res.end(CLOUDFLARE_530_HTML);
@@ -729,6 +756,22 @@ describe('NewApiAdapter', () => {
     const adapter = new NewApiAdapter();
 
     await expect(adapter.getBalance(baseUrl, BALANCE_FAIL_TOKEN)).rejects.toThrow('access token');
+  });
+
+  it.each([
+    ['HTTP 200 challenge', CHECKIN_BEARER_SHIELDED_TOKEN, { success: true, message: 'checked-in-ok', reward: '5' }],
+    ['HTTP 403 challenge', CHECKIN_BEARER_SHIELDED_403_TOKEN, { success: true, message: 'checked-in-ok', reward: '5' }],
+    ['already checked in after challenge', CHECKIN_BEARER_SHIELDED_ALREADY_TOKEN, { success: false, message: 'Already checked in today' }],
+  ] as const)('preserves Bearer checkin authentication for %s', async (_scenario, token, expected) => {
+    const result = await new AnyRouterAdapter().checkin(baseUrl, token, 96626);
+
+    expect(result).toEqual(expected);
+    expect(requests.every((request) => request.url === '/api/user/checkin'
+      && request.method === 'POST'
+      && request.headers.authorization === `Bearer ${token}`
+      && request.headers['new-api-user'] === '96626')).toBe(true);
+    expect(requests.at(-1)?.headers.cookie).toContain(`acw_sc__v2=${ANYROUTER_CHALLENGE_ACW}`);
+    expect(requests.at(-1)?.headers.cookie).toContain(`cdn_sec_tc=${SHIELD_LOGIN_COOKIE}`);
   });
 
   it('prefers post-challenge cookie failure over raw html parse error when reading balance', async () => {
