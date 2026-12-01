@@ -22,6 +22,7 @@ export const PLATFORM_ALIASES = Object.assign(Object.create(null), {
   emrank: 'emrank',
   pipi: 'pipi',
   'pipi-zhihui': 'pipi',
+  catvideo: 'catvideo',
   openai: 'openai',
   codex: 'codex',
   'chatgpt-codex': 'codex',
@@ -81,6 +82,7 @@ export function detectPlatformByUrlHint(url) {
   if (host === 'images.aihappy.indevs.in') return 'flowrealm';
   if (host === 'emrank.tech') return 'emrank';
   if (host === 'img.pipiwangcom.com') return 'pipi';
+  if (host === 'video.ooyyh.x10.mx') return 'catvideo';
   if (host === 'chatgpt.com' && path.startsWith('/backend-api/codex')) return 'codex';
   if (host === 'api.anthropic.com' || (host === 'anthropic.com' && path.startsWith('/v1'))) return 'claude';
   if (

@@ -9,6 +9,7 @@ import { Sub2ApiAdapter } from './sub2api.js';
 import { FlowRealmAdapter } from './flowRealm.js';
 import { EmrankAdapter } from './emrank.js';
 import { PipiAdapter } from './pipi.js';
+import { CatVideoAdapter } from './catVideo.js';
 import { OpenAiAdapter } from './openai.js';
 import { CodexAdapter } from './codex.js';
 import { ClaudeAdapter } from './claude.js';
@@ -31,6 +32,7 @@ const adapters: PlatformAdapter[] = [
   new FlowRealmAdapter(),
   new EmrankAdapter(),
   new PipiAdapter(),
+  new CatVideoAdapter(),
   new AnyRouterAdapter(),
   new DoneHubAdapter(),
   new OneHubAdapter(),

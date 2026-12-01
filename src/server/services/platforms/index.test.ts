@@ -71,6 +71,13 @@ describe('getAdapter platform aliases', () => {
     expect(adapter?.platformName).toBe('anyrouter');
   });
 
+  it('registers CatVideo for its known URL with key management disabled', async () => {
+    const adapter = getAdapter('CatVideo');
+    expect(adapter?.platformName).toBe('catvideo');
+    expect((await detectPlatform('https://video.ooyyh.x10.mx/'))?.platformName).toBe('catvideo');
+    expect(adapter?.apiTokenCapabilities).toEqual({ create: false, update: false, delete: false });
+  });
+
   it('handles case-insensitive platform strings', () => {
     const adapter = getAdapter('Veloera');
     expect(adapter?.platformName).toBe('veloera');

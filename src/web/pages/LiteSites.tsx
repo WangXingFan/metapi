@@ -50,6 +50,7 @@ const PLATFORM_OPTIONS = [
   { value: "flowrealm", label: "流光绘境（FlowRealm）" },
   { value: "emrank", label: "EMRank" },
   { value: "pipi", label: "皮皮智绘" },
+  { value: "catvideo", label: "CatVideo" },
   { value: "openai", label: "openai" },
   { value: "claude", label: "claude" },
   { value: "gemini", label: "gemini" },
