@@ -1,6 +1,7 @@
 import { ApiTokenInfo, BasePlatformAdapter, CheckinResult, BalanceInfo, UserInfo, TokenVerifyResult, CreateApiTokenOptions, type CreateApiTokenResult, type SiteAnnouncement } from './base.js';
 import type { RequestInit as UndiciRequestInit } from 'undici';
-import { withSiteProxyRequestInit } from '../siteProxy.js';
+import { readPlatformResponse, throwIfPlatformRequestAborted } from './platformRequest.js';
+import type { TokenVerifyOptions } from './base.js';
 import { fetchJsonWithShieldCookieRetry, solveNewApiAcwScV2 } from './newApiShield.js';
 import type { UpdateApiTokenOptions } from './base.js';
 import { findUpstreamToken, parseTokenGroups, resolveTokenGroupErrorMessage } from './tokenManagement.js';
@@ -658,7 +659,6 @@ export class NewApiAdapter extends BasePlatformAdapter {
     url: string,
     options?: UndiciRequestInit,
   ): Promise<{ data: T | null; cookieHeader: string }> {
-    const { fetch } = await import('undici');
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
@@ -677,9 +677,7 @@ export class NewApiAdapter extends BasePlatformAdapter {
         body: options?.body ?? undefined,
         headers,
       };
-      const proxiedRequestOptions = await withSiteProxyRequestInit(url, requestOptions);
-      const res = await fetch(url, proxiedRequestOptions);
-      const text = await res.text();
+      const { response: res, text } = await readPlatformResponse(url, requestOptions);
       const getSetCookie = (res.headers as unknown as { getSetCookie?: () => string[] }).getSetCookie;
       if (typeof getSetCookie === 'function') {
         cookieHeader = this.mergeSetCookiePairs(cookieHeader, getSetCookie.call(res.headers) || []);
@@ -931,8 +929,9 @@ export class NewApiAdapter extends BasePlatformAdapter {
     }
   }
 
-  override async verifyToken(baseUrl: string, token: string, platformUserId?: number): Promise<TokenVerifyResult> {
-    const openAiModels = await this.getOpenAiModels(baseUrl, token);
+  override async verifyToken(baseUrl: string, token: string, platformUserId?: number, options?: TokenVerifyOptions): Promise<TokenVerifyResult> {
+    const openAiModels = options?.sessionOnly ? [] : await this.getOpenAiModels(baseUrl, token);
+    throwIfPlatformRequestAborted();
     if (openAiModels.length > 0) {
       return { tokenType: 'apikey', models: openAiModels };
     }
@@ -952,12 +951,14 @@ export class NewApiAdapter extends BasePlatformAdapter {
         const userInfo = this.parseUserInfo(directRes.data);
         const balance = this.parseBalance(directRes.data);
         let apiToken: string | null = null;
-        try { apiToken = await this.getApiTokenWithUser(baseUrl, token, userId); } catch {}
+        if (!options?.skipEnrichment) {
+          try { apiToken = await this.getApiTokenWithUser(baseUrl, token, userId); } catch {}
+        }
         return { tokenType: 'session', userInfo, balance, apiToken };
       }
 
       rememberFailure(this.extractResponseMessage(directRes));
-      if (!platformUserId && /new-api-user/i.test(this.extractResponseMessage(directRes))) {
+      if (!options?.sessionOnly && !platformUserId && /new-api-user/i.test(this.extractResponseMessage(directRes))) {
         const userId = await this.probeUserId(baseUrl, token);
         if (userId) {
           const res = await this.fetchJsonRaw<any>(`${baseUrl}/api/user/self`, {
@@ -967,7 +968,9 @@ export class NewApiAdapter extends BasePlatformAdapter {
             const userInfo = this.parseUserInfo(res.data);
             const balance = this.parseBalance(res.data);
             let apiToken: string | null = null;
-            try { apiToken = await this.getApiTokenWithUser(baseUrl, token, userId); } catch {}
+            if (!options?.skipEnrichment) {
+              try { apiToken = await this.getApiTokenWithUser(baseUrl, token, userId); } catch {}
+            }
             return { tokenType: 'session', userInfo, balance, apiToken };
           }
           failureMessage = this.extractResponseMessage(res) || failureMessage;
@@ -977,16 +980,21 @@ export class NewApiAdapter extends BasePlatformAdapter {
       rememberFailure(this.formatRequestErrorMessage(err));
     }
 
+    throwIfPlatformRequestAborted();
     const cookieRes = await this.fetchUserSelfByCookie(baseUrl, token, platformUserId, rememberFailure);
     if (cookieRes?.success && cookieRes?.data) {
       const userId = cookieRes.data.id;
       const userInfo = this.parseUserInfo(cookieRes.data);
       const balance = this.parseBalance(cookieRes.data);
       let apiToken: string | null = null;
-      try { apiToken = await this.getApiTokenWithUser(baseUrl, token, userId); } catch {}
+      if (!options?.skipEnrichment) {
+        try { apiToken = await this.getApiTokenWithUser(baseUrl, token, userId); } catch {}
+      }
       return { tokenType: 'session', userInfo, balance, apiToken };
     }
 
+    throwIfPlatformRequestAborted();
+    if (options?.sessionOnly && /new-api-user|user id/i.test(failureMessage)) throw new Error(failureMessage);
     const cookieUserId = await this.probeAlternateUserIdByCookie(baseUrl, token, platformUserId);
     if (cookieUserId) {
       const cookieRetry = await this.fetchUserSelfByCookie(baseUrl, token, cookieUserId, rememberFailure);
@@ -994,7 +1002,9 @@ export class NewApiAdapter extends BasePlatformAdapter {
         const userInfo = this.parseUserInfo(cookieRetry.data);
         const balance = this.parseBalance(cookieRetry.data);
         let apiToken: string | null = null;
-        try { apiToken = await this.getApiTokenWithUser(baseUrl, token, cookieUserId); } catch {}
+        if (!options?.skipEnrichment) {
+          try { apiToken = await this.getApiTokenWithUser(baseUrl, token, cookieUserId); } catch {}
+        }
         return { tokenType: 'session', userInfo, balance, apiToken };
       }
     }

@@ -1,5 +1,5 @@
 import type { RequestInit as UndiciRequestInit } from 'undici';
-import { withSiteProxyRequestInit } from '../siteProxy.js';
+import { readPlatformResponse } from './platformRequest.js';
 
 const SHIELD_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36';
 
@@ -200,7 +200,6 @@ export async function fetchJsonWithShieldCookieRetry<T>(
   url: string,
   options?: UndiciRequestInit,
 ): Promise<{ data: T | null; cookieHeader: string }> {
-  const { fetch } = await import('undici');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'User-Agent': SHIELD_USER_AGENT,
@@ -219,9 +218,7 @@ export async function fetchJsonWithShieldCookieRetry<T>(
       body: options?.body ?? undefined,
       headers,
     };
-    const proxiedRequestOptions = await withSiteProxyRequestInit(url, requestOptions);
-    const response = await fetch(url, proxiedRequestOptions);
-    const text = await response.text();
+    const { response, text } = await readPlatformResponse(url, requestOptions);
 
     cookieHeader = mergeSetCookiePairs(cookieHeader, collectSetCookieHeaders(response.headers));
     const parsed = parseJsonSafe<T>(text);

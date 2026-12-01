@@ -90,4 +90,12 @@ describe('AnyRouter Bearer management requests behind a shield', () => {
       .toMatchObject({ balance: 2, used: 1, quota: 3 });
     expect(requests.every(request => request.headers.authorization === `Bearer ${TOKEN}`)).toBe(true);
   });
+
+  it('verifies an explicit session without model probing or key synchronization', async () => {
+    const result = await new AnyRouterAdapter().verifyToken(baseUrl, TOKEN, 4242, {
+      sessionOnly: true, skipEnrichment: true,
+    });
+    expect(result).toMatchObject({ tokenType: 'session', userInfo: { username: 'test-user' }, apiToken: null });
+    expect(requests.map(request => request.path)).toEqual(['/api/user/self', '/api/user/self']);
+  });
 });

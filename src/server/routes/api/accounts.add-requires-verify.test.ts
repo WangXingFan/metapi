@@ -103,7 +103,7 @@ describe('accounts add requires token verification success', () => {
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({
       success: false,
-      message: '无权进行此操作，access token 无效，请在中转站重新生成系统访问令牌后重新绑定账号',
+      message: '登录令牌无效或已过期，请重新登录原站并重新绑定 Session / Cookie / Access Token',
     });
     expect(await db.select().from(schema.accounts).all()).toHaveLength(0);
   });

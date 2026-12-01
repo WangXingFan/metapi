@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { RequestInit as UndiciRequestInit } from 'undici';
-import { withSiteProxyRequestInit } from '../siteProxy.js';
+import { readPlatformResponse, throwIfPlatformRequestAborted } from './platformRequest.js';
 import type { AccountTokenGroup } from '../../../shared/accountTokenGroupTypes.js';
 
 export interface CheckinResult {
@@ -60,6 +60,11 @@ export interface TokenVerifyResult {
   models?: string[];
 }
 
+export interface TokenVerifyOptions {
+  sessionOnly?: boolean;
+  skipEnrichment?: boolean;
+}
+
 export interface ApiTokenInfo {
   name: string;
   key: string;
@@ -102,7 +107,7 @@ export interface PlatformAdapter {
   detect(url: string): Promise<boolean>;
   login(baseUrl: string, username: string, password: string): Promise<LoginResult>;
   getUserInfo(baseUrl: string, accessToken: string, platformUserId?: number): Promise<UserInfo | null>;
-  verifyToken(baseUrl: string, token: string, platformUserId?: number): Promise<TokenVerifyResult>;
+  verifyToken(baseUrl: string, token: string, platformUserId?: number, options?: TokenVerifyOptions): Promise<TokenVerifyResult>;
   checkin(baseUrl: string, accessToken: string, platformUserId?: number): Promise<CheckinResult>;
   getBalance(baseUrl: string, accessToken: string, platformUserId?: number): Promise<BalanceInfo>;
   getModels(baseUrl: string, token: string, platformUserId?: number): Promise<string[]>;
@@ -125,10 +130,12 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
   abstract getBalance(baseUrl: string, accessToken: string): Promise<BalanceInfo>;
   abstract getModels(baseUrl: string, token: string, platformUserId?: number): Promise<string[]>;
 
-  async verifyToken(baseUrl: string, token: string, _platformUserId?: number): Promise<TokenVerifyResult> {
+  async verifyToken(baseUrl: string, token: string, platformUserId?: number, options?: TokenVerifyOptions): Promise<TokenVerifyResult> {
     // 1. Try as session/access token first (for management APIs)
-    const userInfo = await this.getUserInfo(baseUrl, token);
+    const userInfo = await this.getUserInfo(baseUrl, token, platformUserId);
+    throwIfPlatformRequestAborted();
     if (userInfo) {
+      if (options?.skipEnrichment) return { tokenType: 'session', userInfo };
       let balance: BalanceInfo | null = null;
       try { balance = await this.getBalance(baseUrl, token); } catch {}
       let apiToken: string | null = null;
@@ -136,6 +143,7 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
       return { tokenType: 'session', userInfo, balance, apiToken };
     }
 
+    if (options?.sessionOnly) return { tokenType: 'unknown' };
     // 2. Try as API key (for /v1/models)
     try {
       const models = await this.getModels(baseUrl, token);
@@ -147,7 +155,7 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
     return { tokenType: 'unknown' };
   }
 
-  async getUserInfo(baseUrl: string, accessToken: string): Promise<UserInfo | null> {
+  async getUserInfo(baseUrl: string, accessToken: string, _platformUserId?: number): Promise<UserInfo | null> {
     try {
       const res = await this.fetchJson<any>(`${baseUrl}/api/user/self`, {
         headers: { Authorization: `Bearer ${accessToken}` },
@@ -248,7 +256,6 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
   }
 
   protected async fetchJson<T>(url: string, options?: UndiciRequestInit): Promise<T> {
-    const { fetch } = await import('undici');
     const requestOptions: UndiciRequestInit = {
       ...options,
       body: options?.body ?? undefined,
@@ -257,12 +264,11 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
         ...options?.headers,
       },
     };
-    const proxiedRequestOptions = await withSiteProxyRequestInit(url, requestOptions);
-    const res = await fetch(url, proxiedRequestOptions);
+    const { response: res, text } = await readPlatformResponse(url, requestOptions);
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+      throw new Error(`HTTP ${res.status}: ${text}`);
     }
-    return res.json() as Promise<T>;
+    return JSON.parse(text) as T;
   }
 
   protected buildNoticeSourceKey(content: string): string {

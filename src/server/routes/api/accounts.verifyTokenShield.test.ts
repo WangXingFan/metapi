@@ -85,7 +85,7 @@ describe('accounts verify-token shield detection', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       success: false,
-      message: 'invalid access token，请在中转站重新生成系统访问令牌后重新绑定账号',
+      message: '登录令牌无效或已过期，请重新登录原站并重新绑定 Session / Cookie / Access Token',
     });
   });
 
@@ -229,7 +229,7 @@ describe('accounts verify-token shield detection', () => {
     expect(undiciFetchMock).toHaveBeenCalled();
   });
 
-  it('falls back to needsUserId diagnosis when verifyToken hangs', async () => {
+  it('returns on timeout without starting additional diagnostic requests', async () => {
     vi.useFakeTimers();
     verifyTokenMock.mockImplementationOnce(() => new Promise(() => {}));
     undiciFetchMock.mockResolvedValue({
@@ -251,6 +251,8 @@ describe('accounts verify-token shield detection', () => {
       payload: {
         siteId: site.id,
         accessToken: 'slow-session-token',
+        platformUserId: 42,
+        credentialMode: 'session',
       },
     });
 
@@ -260,9 +262,10 @@ describe('accounts verify-token shield detection', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       success: false,
-      needsUserId: true,
+      message: '账户验证超时（10s），请检查站点网络或代理后重试',
     });
-    expect(undiciFetchMock).toHaveBeenCalled();
+    expect(verifyTokenMock).toHaveBeenCalledTimes(1);
+    expect(undiciFetchMock).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
 

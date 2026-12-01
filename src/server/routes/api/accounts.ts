@@ -59,6 +59,8 @@ import {
   parseBatchApiKeys,
 } from "../../services/apiKeyBatch.js";
 import { createManualAccount } from "../../services/manualAccountCreationService.js";
+import { ACCOUNT_VERIFY_TIMEOUT_MS, ACCOUNT_VERIFY_TIMEOUT_MESSAGE, verifyAccountCredentials } from "../../services/accountVerificationService.js";
+import { withPlatformRequestTimeout as withTimeout } from "../../services/platforms/platformRequest.js";
 
 type AccountWithSiteRow = {
   accounts: typeof schema.accounts.$inferSelect;
@@ -236,7 +238,6 @@ type LoginFailureInfo = {
 };
 
 const ACCOUNT_HEALTH_REFRESH_TIMEOUT_MS = 10_000;
-const ACCOUNT_VERIFY_TIMEOUT_MS = 10_000;
 const ACCOUNT_VERIFY_DIAG_TIMEOUT_MS = 2_500;
 
 function normalizeLoginFailure(
@@ -283,43 +284,8 @@ function summarizeAccountHealthRefresh(results: AccountHealthRefreshResult[]) {
   };
 }
 
-async function withTimeout<T>(
-  fn: () => Promise<T>,
-  timeoutMs: number,
-  timeoutMessage: string,
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  try {
-    return await Promise.race([
-      fn(),
-      new Promise<T>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
-function isVerificationTimeoutError(error: unknown): boolean {
-  const name =
-    typeof error === "object" && error && "name" in error
-      ? String((error as { name?: unknown }).name || "")
-      : "";
-  const message =
-    typeof error === "object" && error && "message" in error
-      ? String((error as { message?: unknown }).message || "")
-      : String(error || "");
-  const lowered = `${name} ${message}`.toLowerCase();
-  return (
-    lowered.includes("timeout") ||
-    lowered.includes("timed out") ||
-    lowered.includes("abort")
-  );
-}
-
 function buildAccountVerifyTimeoutMessage(): string {
-  return `Token verification timed out (${Math.max(1, Math.round(ACCOUNT_VERIFY_TIMEOUT_MS / 1000))}s)`;
+  return ACCOUNT_VERIFY_TIMEOUT_MESSAGE;
 }
 
 async function getModelsWithSiteApiEndpointPool(
@@ -918,14 +884,6 @@ export async function accountsRoutes(app: FastifyInstance) {
             models: availableModels.slice(0, 10),
           };
         } catch (err: any) {
-          if (isVerificationTimeoutError(err)) {
-            const failure = buildVerificationFailureResponse(
-              await diagnoseVerificationFailure({
-                useApiEndpointPool: true,
-              }),
-            );
-            if (failure) return failure;
-          }
           return {
             success: false,
             message: err?.message || "API Key 验证失败",
@@ -935,19 +893,12 @@ export async function accountsRoutes(app: FastifyInstance) {
 
       let result: any;
       try {
-        result = await withTimeout(
-          () =>
-            adapter.verifyToken(site.url, accessToken, parsedPlatformUserId),
-          ACCOUNT_VERIFY_TIMEOUT_MS,
-          `Token verification timed out (${Math.max(1, Math.round(ACCOUNT_VERIFY_TIMEOUT_MS / 1000))}s)`,
-        );
+        result = await verifyAccountCredentials(adapter, site.url, accessToken, parsedPlatformUserId, credentialMode);
       } catch (err: any) {
-        if (isVerificationTimeoutError(err)) {
-          const failure = buildVerificationFailureResponse(
-            await diagnoseVerificationFailure(),
-          );
-          if (failure) return failure;
-        }
+        const failure = buildVerificationFailureResponse(
+          resolveUserIdFailureReason(err?.message || "", hasProvidedUserId),
+        );
+        if (failure) return failure;
         return {
           success: false,
           message: appendSessionTokenRebindHint(
@@ -1171,10 +1122,12 @@ export async function accountsRoutes(app: FastifyInstance) {
         verifyResult = await withAccountProxyOverride(
           getProxyUrlFromExtraConfig(account.extraConfig),
           () =>
-            adapter.verifyToken(
+            verifyAccountCredentials(
+              adapter,
               site.url,
               nextAccessToken,
               candidatePlatformUserId,
+              'session',
             ),
         );
       } catch (err: any) {

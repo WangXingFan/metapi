@@ -151,6 +151,9 @@ describe('accounts background initialization', () => {
         apiTokenFound: true,
       });
       expect(body.jobId).toBeTruthy();
+      expect(verifyTokenMock).toHaveBeenCalledWith(site.url, 'session-token', undefined, {
+        sessionOnly: false, skipEnrichment: true,
+      });
 
       const insertedAccounts = await db.select().from(schema.accounts).all();
       expect(insertedAccounts).toHaveLength(1);
@@ -166,6 +169,7 @@ describe('accounts background initialization', () => {
       );
 
       expect(syncTokensFromUpstreamMock).toHaveBeenCalledTimes(1);
+      expect(getApiTokensMock).toHaveBeenCalledTimes(1);
       expect(refreshBalanceMock).toHaveBeenCalledTimes(1);
       expect(refreshModelsForAccountMock).not.toHaveBeenCalled();
       expect(rebuildTokenRoutesFromAvailabilityMock).not.toHaveBeenCalled();

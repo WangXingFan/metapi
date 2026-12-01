@@ -25,6 +25,7 @@ let logCleanupTask: cron.ScheduledTask | null = null;
 const intervalAttemptByAccount = new Map<number, number>();
 const spreadAttemptDayByAccount = new Map<number, string>();
 let spreadCheckinRunning = false;
+let intervalCheckinRunning = false;
 let spreadActiveDayKey: string | null = null;
 let spreadNextRunAt: string | null = null;
 let spreadCurrentAccountId: number | null = null;
@@ -121,6 +122,16 @@ export function selectDueIntervalCheckinAccountIds(
 }
 
 async function runIntervalCheckinPass(now = new Date()) {
+  if (intervalCheckinRunning) return;
+  intervalCheckinRunning = true;
+  try {
+    await executeIntervalCheckinPass(now);
+  } finally {
+    intervalCheckinRunning = false;
+  }
+}
+
+async function executeIntervalCheckinPass(now: Date) {
   const rows = await db
     .select()
     .from(schema.accounts)

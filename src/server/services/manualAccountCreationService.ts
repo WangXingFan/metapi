@@ -11,8 +11,8 @@ import {
 import { type AccountCreatePayload } from '../contracts/accountsRoutePayloads.js';
 import { convergeAccountMutation } from './accountMutationWorkflow.js';
 import { runWithSiteApiEndpointPool } from './siteApiEndpointService.js';
-
-const ACCOUNT_VERIFY_TIMEOUT_MS = 10_000;
+import { ACCOUNT_VERIFY_TIMEOUT_MS, ACCOUNT_VERIFY_TIMEOUT_MESSAGE, verifyAccountCredentials } from './accountVerificationService.js';
+import { withPlatformRequestTimeout as withTimeout } from './platforms/platformRequest.js';
 
 type AccountInitializationParams = {
   accountId: number;
@@ -44,22 +44,8 @@ export type CreateManualAccountResult = {
   message?: string;
 };
 
-async function withTimeout<T>(fn: () => Promise<T>, timeoutMs: number, timeoutMessage: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  try {
-    return await Promise.race([
-      fn(),
-      new Promise<T>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
 function buildAccountVerifyTimeoutMessage(): string {
-  return `Token verification timed out (${Math.max(1, Math.round(ACCOUNT_VERIFY_TIMEOUT_MS / 1000))}s)`;
+  return ACCOUNT_VERIFY_TIMEOUT_MESSAGE;
 }
 
 async function getNextAccountSortOrder(): Promise<number> {
@@ -162,11 +148,7 @@ export async function createManualAccount({
     accessToken = '';
     if (!apiToken) apiToken = rawAccessToken;
   } else {
-    const verifyResult = await withTimeout(
-      () => adapter.verifyToken(site.url, rawAccessToken, body.platformUserId),
-      ACCOUNT_VERIFY_TIMEOUT_MS,
-      buildAccountVerifyTimeoutMessage(),
-    );
+    const verifyResult = await verifyAccountCredentials(adapter, site.url, rawAccessToken, body.platformUserId, credentialMode);
     tokenType = verifyResult.tokenType;
     if (tokenType === 'unknown') {
       const error = new Error('Token 验证失败，请确认站点和凭据匹配');

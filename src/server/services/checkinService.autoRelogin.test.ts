@@ -91,6 +91,36 @@ describe('checkinService auto relogin', () => {
     updateSetMock.mockReset();
   });
 
+  it('shares one execution and one log between concurrent scheduled and manual checkins', async () => {
+    selectAllMock.mockReturnValue([{
+      accounts: { id: 701, username: 'demo', accessToken: 'session', extraConfig: null, status: 'active' },
+      sites: { id: 1, name: 'demo', url: 'https://example.com', platform: 'new-api' },
+    }]);
+    let release!: (value: { success: boolean; message: string }) => void;
+    adapterMock.checkin.mockReturnValue(new Promise(resolve => { release = resolve; }));
+    const { checkinAccount } = await import('./checkinService.js');
+    const scheduled = checkinAccount(701, { skipEvent: true, scheduleMode: 'spread' });
+    const manual = checkinAccount(701);
+    expect(manual).toBe(scheduled);
+    await vi.waitFor(() => expect(adapterMock.checkin).toHaveBeenCalledTimes(1));
+    release({ success: true, message: '签到成功' });
+    expect(await manual).toEqual(await scheduled);
+    expect(insertValuesMock).toHaveBeenCalledTimes(1);
+    expect(refreshBalanceMock).toHaveBeenCalledTimes(1);
+    adapterMock.checkin.mockResolvedValue({ success: false, message: '今日已签到' });
+    await checkinAccount(701, { skipEvent: true });
+    expect(adapterMock.checkin).toHaveBeenCalledTimes(2);
+  });
+
+  it('releases a failed checkin so a later request can retry', async () => {
+    selectAllMock.mockRejectedValueOnce(new Error('database unavailable')).mockReturnValue([]);
+    const { checkinAccount } = await import('./checkinService.js');
+    const first = checkinAccount(702);
+    expect(checkinAccount(702)).toBe(first);
+    await expect(first).rejects.toThrow('database unavailable');
+    expect(await checkinAccount(702)).toMatchObject({ success: false, message: 'account not found' });
+  });
+
   it.each([
     { platform: 'new-api', username: 'linuxdo_7659', userId: 7659, message: '无权进行此操作，未登录且未提供 access token' },
     { platform: 'flowrealm', username: 'user@example.com', userId: undefined, message: 'HTTP 401: 未登录或登录已过期' },

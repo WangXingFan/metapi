@@ -137,6 +137,24 @@ describe('checkinScheduler', () => {
     expect(setTimeoutSpy).not.toHaveBeenCalled();
   });
 
+  it('skips overlapping interval passes and resumes after a failed pass', async () => {
+    const scheduler = await import('./checkinScheduler.js');
+    selectRowsMock.mockReturnValue([
+      { accounts: { id: 1, checkinEnabled: true, status: 'active', lastCheckinAt: null }, sites: { status: 'active' } },
+    ]);
+    let rejectPass!: (reason: Error) => void;
+    allMock.mockImplementationOnce(() => new Promise((_, reject) => { rejectPass = reject; }));
+    scheduler.updateCheckinSchedule({ mode: 'interval', intervalHours: 6 });
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(allMock).toHaveBeenCalledTimes(1);
+    rejectPass(new Error('temporary upstream failure'));
+    allMock.mockResolvedValue([{ accountId: 1, result: { success: true } }]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(allMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(allMock).toHaveBeenCalledTimes(2);
+  });
+
   it('selects one random spread checkin account that has not been tried today', async () => {
     const scheduler = await import('./checkinScheduler.js');
     const now = new Date(2026, 2, 20, 8, 0, 0, 0);

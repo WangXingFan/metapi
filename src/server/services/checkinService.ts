@@ -18,6 +18,7 @@ import { decryptAccountPassword } from './accountCredentialService.js';
 import { setAccountRuntimeHealth } from './accountHealthService.js';
 import { formatUtcSqlDateTime } from './localTimeService.js';
 import { withAccountProxyOverride } from './siteProxy.js';
+import { formatAccountOperationError } from './accountVerificationService.js';
 
 type CheckinExecutionStatus = 'success' | 'failed' | 'skipped';
 
@@ -120,7 +121,18 @@ async function tryAutoRelogin(account: any, site: any): Promise<string | null> {
   return result.accessToken;
 }
 
-export async function checkinAccount(accountId: number, options?: { skipEvent?: boolean; scheduleMode?: 'cron' | 'interval' | 'spread' }) {
+type CheckinOptions = { skipEvent?: boolean; scheduleMode?: 'cron' | 'interval' | 'spread' };
+const checkinsInFlight = new Map<number, Promise<Awaited<ReturnType<typeof executeCheckinAccount>>>>();
+
+export function checkinAccount(accountId: number, options?: CheckinOptions) {
+  const existing = checkinsInFlight.get(accountId);
+  if (existing) return existing;
+  const task = executeCheckinAccount(accountId, options).finally(() => checkinsInFlight.delete(accountId));
+  checkinsInFlight.set(accountId, task);
+  return task;
+}
+
+async function executeCheckinAccount(accountId: number, options?: CheckinOptions) {
   const rows = await db
     .select()
     .from(schema.accounts)
@@ -191,6 +203,8 @@ export async function checkinAccount(accountId: number, options?: { skipEvent?: 
         () => adapter.checkin(site.url, activeAccessToken, platformUserId));
     }
   }
+
+  if (!result.success) result = { ...result, message: formatAccountOperationError(result.message) };
 
   const isCloudflare = isCloudflareChallenge(result.message);
   const alreadyCheckedIn = isAlreadyCheckedInMessage(result.message);
