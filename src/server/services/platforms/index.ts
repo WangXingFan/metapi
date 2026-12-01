@@ -10,6 +10,7 @@ import { FlowRealmAdapter } from './flowRealm.js';
 import { EmrankAdapter } from './emrank.js';
 import { PipiAdapter } from './pipi.js';
 import { CatVideoAdapter } from './catVideo.js';
+import { LupiAdapter } from './lupi.js';
 import { OpenAiAdapter } from './openai.js';
 import { CodexAdapter } from './codex.js';
 import { ClaudeAdapter } from './claude.js';
@@ -33,6 +34,7 @@ const adapters: PlatformAdapter[] = [
   new EmrankAdapter(),
   new PipiAdapter(),
   new CatVideoAdapter(),
+  new LupiAdapter(),
   new AnyRouterAdapter(),
   new DoneHubAdapter(),
   new OneHubAdapter(),

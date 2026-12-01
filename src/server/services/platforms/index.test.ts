@@ -83,6 +83,13 @@ describe('getAdapter platform aliases', () => {
     expect(adapter?.platformName).toBe('veloera');
   });
 
+  it('registers Lupi for its known URL without advertising key management', async () => {
+    const adapter = getAdapter('Lupi');
+    expect(adapter?.platformName).toBe('lupi');
+    expect((await detectPlatform('https://image.mlgb7.com/'))?.platformName).toBe('lupi');
+    expect(adapter?.apiTokenCapabilities).toEqual({ create: false, update: false, delete: false });
+  });
+
   it('returns undefined for unknown platforms', () => {
     expect(getAdapter('unknown-platform')).toBeUndefined();
   });
