@@ -1,17 +1,11 @@
 import { fetch } from 'undici';
 import { config } from '../../config.js';
 import { withExplicitProxyRequestInit } from '../siteProxy.js';
-import { createPkceChallenge } from './sessionStore.js';
 import type { OAuthProviderDefinition } from './providers.js';
 
 export const CLAUDE_OAUTH_PROVIDER = 'claude';
-export const CLAUDE_AUTH_URL = 'https://claude.ai/oauth/authorize';
 export const CLAUDE_TOKEN_URL = 'https://api.anthropic.com/v1/oauth/token';
 export const CLAUDE_CLIENT_ID = config.claudeClientId;
-export const CLAUDE_LOOPBACK_CALLBACK_PORT = 54545;
-export const CLAUDE_LOOPBACK_CALLBACK_PATH = '/callback';
-export const CLAUDE_LOOPBACK_REDIRECT_URI = `http://localhost:${CLAUDE_LOOPBACK_CALLBACK_PORT}${CLAUDE_LOOPBACK_CALLBACK_PATH}`;
-export const CLAUDE_UPSTREAM_BASE_URL = 'https://api.anthropic.com';
 export const CLAUDE_DEFAULT_ANTHROPIC_VERSION = '2023-06-01';
 
 function requireClaudeClientId(): string {
@@ -98,51 +92,7 @@ async function postClaudeToken(
 }
 
 export const claudeOauthProvider: OAuthProviderDefinition = {
-  metadata: {
-    provider: CLAUDE_OAUTH_PROVIDER,
-    label: 'Claude',
-    platform: 'claude',
-    enabled: true,
-    loginType: 'oauth',
-    requiresProjectId: false,
-    supportsDirectAccountRouting: true,
-    supportsCloudValidation: true,
-    supportsNativeProxy: true,
-  },
-  site: {
-    name: 'Anthropic Claude OAuth',
-    url: CLAUDE_UPSTREAM_BASE_URL,
-    platform: 'claude',
-  },
-  loopback: {
-    host: '127.0.0.1',
-    port: CLAUDE_LOOPBACK_CALLBACK_PORT,
-    path: CLAUDE_LOOPBACK_CALLBACK_PATH,
-    redirectUri: CLAUDE_LOOPBACK_REDIRECT_URI,
-  },
-  buildAuthorizationUrl: async ({ state, redirectUri, codeVerifier }) => {
-    const params = new URLSearchParams({
-      code: 'true',
-      client_id: requireClaudeClientId(),
-      response_type: 'code',
-      redirect_uri: redirectUri,
-      scope: 'org:create_api_key user:profile user:inference',
-      code_challenge: await createPkceChallenge(codeVerifier),
-      code_challenge_method: 'S256',
-      state,
-    });
-    return `${CLAUDE_AUTH_URL}?${params.toString()}`;
-  },
-  exchangeAuthorizationCode: async ({ code, state, redirectUri, codeVerifier, proxyUrl }) => {
-    return postClaudeToken({
-      code,
-      state,
-      grant_type: 'authorization_code',
-      client_id: requireClaudeClientId(),
-      redirect_uri: redirectUri,
-      code_verifier: codeVerifier,
-    }, proxyUrl);
-  },
+  provider: CLAUDE_OAUTH_PROVIDER,
   refreshAccessToken: async ({ refreshToken, proxyUrl }) => {
     return postClaudeToken({
       client_id: requireClaudeClientId(),
@@ -150,7 +100,4 @@ export const claudeOauthProvider: OAuthProviderDefinition = {
       refresh_token: refreshToken,
     }, proxyUrl);
   },
-  buildProxyHeaders: () => ({
-    'anthropic-version': CLAUDE_DEFAULT_ANTHROPIC_VERSION,
-  }),
 };

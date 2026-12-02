@@ -1,9 +1,9 @@
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
+import { patchAccountExtraConfig } from '../db/accountExtraConfigPatch.js';
 import {
   getCredentialModeFromExtraConfig,
   hasOauthProvider,
-  mergeAccountExtraConfig,
 } from './accountExtraConfig.js';
 
 export type RuntimeHealthState = 'healthy' | 'unhealthy' | 'degraded' | 'unknown' | 'disabled';
@@ -182,12 +182,6 @@ function buildRuntimeHealthPatch(input: {
   };
 }
 
-function applyRuntimeHealthToExtraConfig(extraConfig: string | null | undefined, health: RuntimeHealthInfo): string {
-  return mergeAccountExtraConfig(extraConfig, {
-    runtimeHealth: health,
-  });
-}
-
 export async function setAccountRuntimeHealth(
   accountId: number,
   input: {
@@ -198,22 +192,16 @@ export async function setAccountRuntimeHealth(
   },
 ): Promise<RuntimeHealthInfo | null> {
   try {
-    const query = db.select().from(schema.accounts).where(eq(schema.accounts.id, accountId)) as any;
-    const account = typeof query?.get === 'function' ? await query.get() : null;
-    if (!account) return null;
-
     const health = buildRuntimeHealthPatch(input);
-    const nextExtraConfig = applyRuntimeHealthToExtraConfig(account.extraConfig, health);
-
-    await db.update(schema.accounts)
+    const result = await db.update(schema.accounts)
       .set({
-        extraConfig: nextExtraConfig,
+        extraConfig: patchAccountExtraConfig({ runtimeHealth: health }),
         updatedAt: new Date().toISOString(),
       })
       .where(eq(schema.accounts.id, accountId))
       .run();
 
-    return health;
+    return result.changes ? health : null;
   } catch {
     return null;
   }

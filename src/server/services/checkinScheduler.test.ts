@@ -190,13 +190,15 @@ describe('checkinScheduler', () => {
 
     scheduler.stopSpreadCheckinToday();
     expect(scheduler.isSpreadCheckinActive()).toBe(false);
+    expect((await scheduler.getSpreadCheckinStatus()).stoppedToday).toBe(true);
     const timeoutCountAfterStop = setTimeoutSpy.mock.calls.length;
 
-    await scheduler.startSpreadCheckinNow();
+    expect(await scheduler.startSpreadCheckinNow()).toMatchObject({ started: false, stoppedToday: true });
     expect(setTimeoutSpy.mock.calls.length).toBe(timeoutCountAfterStop);
     expect(scheduler.isSpreadCheckinActive()).toBe(false);
 
     vi.setSystemTime(new Date(2026, 2, 21, 8, 0, 0, 0));
+    expect((await scheduler.getSpreadCheckinStatus()).stoppedToday).toBe(false);
     selectRowsMock.mockReturnValue([
       { accounts: { id: 2, checkinEnabled: true, status: 'active', lastCheckinAt: null }, sites: { id: 10, status: 'active' } },
     ]);

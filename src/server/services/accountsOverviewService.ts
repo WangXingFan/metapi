@@ -12,7 +12,6 @@ import {
 } from "./accountHealthService.js";
 import { parseCheckinRewardAmount } from "./checkinRewardParser.js";
 import { getLocalDayRangeUtc } from "./localTimeService.js";
-import type { SnapshotEnvelope } from "./snapshotCacheService.js";
 import { estimateRewardWithTodayIncomeFallback } from "./todayIncomeRewardService.js";
 import {
   getStoredUsage24hSnapshot,
@@ -254,7 +253,7 @@ async function loadAccountsSnapshotPayload(): Promise<AccountsSnapshotPayload> {
 
 export async function getAccountsSnapshot(_options?: {
   forceRefresh?: boolean;
-}): Promise<SnapshotEnvelope<AccountsSnapshotPayload>> {
+}): Promise<{ payload: AccountsSnapshotPayload; generatedAt: string; cacheStatus: "disabled" }> {
   // The Lite list is read on demand. Do not persist credentials or serve stale
   // records after writes, imports, or runtime database changes.
   return {

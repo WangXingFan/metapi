@@ -46,6 +46,20 @@ describe('SQLite transaction ownership', () => {
     expect(await db.select().from(schema.settings).where(eq(schema.settings.key, 'rolled-back')).get()).toBeUndefined();
   });
 
+  it('preserves independent account config fields written concurrently', async () => {
+    const { db, schema } = module;
+    const { patchAccountExtraConfig } = await import('./accountExtraConfigPatch.js');
+    const site = await db.insert(schema.sites).values({ name: 'Site', url: 'https://site.example', platform: 'new-api' }).returning().get();
+    const account = await db.insert(schema.accounts).values({
+      siteId: site.id, accessToken: 'session', extraConfig: '{"credentialMode":"session"}',
+    }).returning().get();
+    const fields = [{ usage24hSnapshot: { spend: 0 } }, { platformUserId: 42 }];
+    await Promise.all(fields.map((patch) => db.update(schema.accounts)
+      .set({ extraConfig: patchAccountExtraConfig(patch) }).where(eq(schema.accounts.id, account.id)).run()));
+    const row = await db.select().from(schema.accounts).where(eq(schema.accounts.id, account.id)).get();
+    expect(JSON.parse(row.extraConfig)).toEqual({ credentialMode: 'session', platformUserId: 42, usage24hSnapshot: { spend: 0 } });
+  });
+
   it('serializes parallel transactions and preserves nested savepoints', async () => {
     const { db, schema } = module;
     await Promise.all([1, 2].map((id) => db.transaction(async (tx: any) => {

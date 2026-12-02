@@ -67,6 +67,19 @@ describe('upstream usage log service', () => {
     expect(result?.spend).toBe(0.4);
   });
 
+  it.each(['interrupted', 'page limit'])('discards incomplete %s totals', async (scenario) => {
+    const page = {
+      ok: true,
+      json: async () => ({ data: { items: Array(100).fill({ cost_usd: 1 }), total: 2100 } }),
+    };
+    fetchMock.mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce(page);
+    fetchMock.mockResolvedValue(scenario === 'interrupted' ? { ok: false } : page);
+    const { fetchUpstreamUsage24hSpend } = await import('./upstreamUsageLogService.js');
+    const result = await fetchUpstreamUsage24hSpend({ baseUrl: 'https://upstream.example', accessToken: 'session' });
+    expect(result).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(scenario === 'interrupted' ? 3 : 21);
+  });
+
   it('keeps the 24h usage snapshot fresh for six hours', async () => {
     const { isUsage24hSnapshotFresh } = await import('./upstreamUsageLogService.js');
     const fetchedAt = '2026-11-13T00:00:00.000Z';

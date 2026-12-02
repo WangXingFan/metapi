@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
-import { getCredentialModeFromExtraConfig, hasOauthProvider, mergeAccountExtraConfig, resolvePlatformUserId, resolveProxyUrlFromExtraConfig } from './accountExtraConfig.js';
+import { patchAccountExtraConfig } from '../db/accountExtraConfigPatch.js';
+import { getCredentialModeFromExtraConfig, hasOauthProvider, resolvePlatformUserId, resolveProxyUrlFromExtraConfig } from './accountExtraConfig.js';
 import { withAccountProxyOverride, withSiteProxyRequestInit } from './siteProxy.js';
 
 const USAGE_WINDOW_HOURS = 24;
@@ -181,7 +182,7 @@ export async function fetchUpstreamUsage24hSpend(params: {
     }
   } catch {}
 
-  let hasAnyLogResponse = false;
+  let received = 0;
   let totalSpend = 0;
   let page = 1;
   while (page <= LOG_MAX_PAGES) {
@@ -198,25 +199,24 @@ export async function fetchUpstreamUsage24hSpend(params: {
 
     try {
       const payload = await fetchJson(`${baseUrl}/api/log/self?${query.toString()}`, headers);
-      if (!payload || payload.success === false) break;
+      if (!payload || payload.success === false) return null;
       const items = extractLogItems(payload);
-      if (!items) break;
-      hasAnyLogResponse = true;
+      if (!items) return null;
+      received += items.length;
       for (const item of items) totalSpend += resolveLogItemSpend(item, conversionFactor);
 
       const total = extractLogTotal(payload);
-      if (items.length === 0) break;
-      if (total !== null && page * LOG_PAGE_SIZE >= total) break;
-      if (items.length < LOG_PAGE_SIZE) break;
+      if (total !== null ? received >= total : items.length < LOG_PAGE_SIZE) {
+        return { spend: round6(totalSpend), startAt, endAt };
+      }
+      if (!items.length) return null;
       page += 1;
     } catch {
-      break;
+      return null;
     }
   }
 
-  return hasAnyLogResponse
-    ? { spend: round6(totalSpend), startAt, endAt }
-    : null;
+  return null;
 }
 
 export async function getAccountUsage24h(
@@ -277,6 +277,7 @@ export async function getAccountUsage24h(
   ).catch(() => null);
 
   if (!summary) {
+    if (cached) return { supported: true, ...cached, cached: true, reason: 'refresh_incomplete' };
     return {
       supported: true,
       spend: null,
@@ -291,9 +292,7 @@ export async function getAccountUsage24h(
   const snapshot: Usage24hSnapshot = { ...summary, fetchedAt };
   await db.update(schema.accounts)
     .set({
-      extraConfig: mergeAccountExtraConfig(account.extraConfig, {
-        usage24hSnapshot: snapshot,
-      }),
+      extraConfig: patchAccountExtraConfig({ usage24hSnapshot: snapshot }),
     })
     .where(eq(schema.accounts.id, account.id))
     .run();

@@ -4,16 +4,12 @@ import { withExplicitProxyRequestInit } from '../siteProxy.js';
 import type { OAuthProviderDefinition } from './providers.js';
 
 export const GEMINI_CLI_OAUTH_PROVIDER = 'gemini-cli';
-export const GEMINI_CLI_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const GEMINI_CLI_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const GEMINI_CLI_USERINFO_URL = 'https://www.googleapis.com/oauth2/v1/userinfo?alt=json';
 export const GEMINI_CLI_PROJECTS_URL = 'https://cloudresourcemanager.googleapis.com/v1/projects';
 export const GEMINI_CLI_SERVICE_USAGE_URL = 'https://serviceusage.googleapis.com/v1';
 export const GEMINI_CLI_CLIENT_ID = config.geminiCliClientId;
 export const GEMINI_CLI_CLIENT_SECRET = config.geminiCliClientSecret;
-export const GEMINI_CLI_LOOPBACK_CALLBACK_PORT = 8085;
-export const GEMINI_CLI_LOOPBACK_CALLBACK_PATH = '/oauth2callback';
-export const GEMINI_CLI_LOOPBACK_REDIRECT_URI = `http://localhost:${GEMINI_CLI_LOOPBACK_CALLBACK_PORT}${GEMINI_CLI_LOOPBACK_CALLBACK_PATH}`;
 export const GEMINI_CLI_UPSTREAM_BASE_URL = 'https://cloudcode-pa.googleapis.com';
 export const GEMINI_CLI_GOOGLE_API_CLIENT = 'google-genai-sdk/1.41.0 gl-node/v22.19.0';
 export const GEMINI_CLI_USER_AGENT = 'GeminiCLI/0.31.0/unknown (win32; x64)';
@@ -36,12 +32,6 @@ function requireGeminiCliOAuthConfig() {
     clientSecret: GEMINI_CLI_CLIENT_SECRET,
   };
 }
-
-const GEMINI_CLI_SCOPES = [
-  'https://www.googleapis.com/auth/cloud-platform',
-  'https://www.googleapis.com/auth/userinfo.email',
-  'https://www.googleapis.com/auth/userinfo.profile',
-];
 
 type GeminiOAuthTokenPayload = {
   access_token?: unknown;
@@ -404,61 +394,7 @@ async function ensureGeminiProjectAndOnboard(
 }
 
 export const geminiCliOauthProvider: OAuthProviderDefinition = {
-  metadata: {
-    provider: GEMINI_CLI_OAUTH_PROVIDER,
-    label: 'Gemini CLI',
-    platform: 'gemini-cli',
-    enabled: true,
-    loginType: 'oauth',
-    requiresProjectId: true,
-    supportsDirectAccountRouting: true,
-    supportsCloudValidation: true,
-    supportsNativeProxy: true,
-  },
-  site: {
-    name: 'Google Gemini CLI OAuth',
-    url: GEMINI_CLI_UPSTREAM_BASE_URL,
-    platform: 'gemini-cli',
-  },
-  loopback: {
-    host: '127.0.0.1',
-    port: GEMINI_CLI_LOOPBACK_CALLBACK_PORT,
-    path: GEMINI_CLI_LOOPBACK_CALLBACK_PATH,
-    redirectUri: GEMINI_CLI_LOOPBACK_REDIRECT_URI,
-  },
-  buildAuthorizationUrl: async ({ state, redirectUri }) => {
-    const oauthConfig = requireGeminiCliOAuthConfig();
-    const params = new URLSearchParams({
-      client_id: oauthConfig.clientId,
-      redirect_uri: redirectUri,
-      response_type: 'code',
-      access_type: 'offline',
-      prompt: 'consent',
-      scope: GEMINI_CLI_SCOPES.join(' '),
-      state,
-    });
-    return `${GEMINI_CLI_AUTH_URL}?${params.toString()}`;
-  },
-  exchangeAuthorizationCode: async ({ code, redirectUri, projectId, proxyUrl }) => {
-    const oauthConfig = requireGeminiCliOAuthConfig();
-    const token = await postGeminiToken(new URLSearchParams({
-      code,
-      client_id: oauthConfig.clientId,
-      client_secret: oauthConfig.clientSecret,
-      redirect_uri: redirectUri,
-      grant_type: 'authorization_code',
-    }), proxyUrl);
-    const resolvedProjectId = await ensureGeminiProjectAndOnboard(token.accessToken, projectId, proxyUrl);
-    await checkCloudAIAPIEnabled(token.accessToken, resolvedProjectId, proxyUrl);
-    const email = await fetchGeminiUserEmail(token.accessToken, proxyUrl);
-    return {
-      ...token,
-      email,
-      accountKey: email,
-      accountId: email,
-      projectId: resolvedProjectId,
-    };
-  },
+  provider: GEMINI_CLI_OAUTH_PROVIDER,
   refreshAccessToken: async ({ refreshToken, oauth, proxyUrl }) => {
     const oauthConfig = requireGeminiCliOAuthConfig();
     const token = await postGeminiToken(new URLSearchParams({
@@ -480,8 +416,4 @@ export const geminiCliOauthProvider: OAuthProviderDefinition = {
       projectId: nextProjectId,
     };
   },
-  buildProxyHeaders: () => ({
-    'User-Agent': GEMINI_CLI_USER_AGENT,
-    'X-Goog-Api-Client': GEMINI_CLI_GOOGLE_API_CLIENT,
-  }),
 };

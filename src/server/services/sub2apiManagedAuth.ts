@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../db/index.js';
+import { patchAccountExtraConfig } from '../db/accountExtraConfigPatch.js';
 import {
   getSub2ApiAuthFromExtraConfig,
   mergeAccountExtraConfig,
@@ -166,16 +167,17 @@ export async function refreshSub2ApiManagedSession(params: {
     }));
   }
 
-  const nextExtraConfig = mergeAccountExtraConfig(params.currentExtraConfig, {
+  const fields = {
     sub2apiAuth: {
       refreshToken: refreshed.refreshToken,
       tokenExpiresAt: refreshed.tokenExpiresAt,
     },
-  });
+  };
+  const nextExtraConfig = mergeAccountExtraConfig(params.currentExtraConfig, fields);
   await db.update(schema.accounts)
     .set({
       accessToken: refreshed.accessToken,
-      extraConfig: nextExtraConfig,
+      extraConfig: patchAccountExtraConfig(fields),
       status: params.account.status === 'expired' ? 'active' : params.account.status,
       updatedAt: new Date().toISOString(),
     })

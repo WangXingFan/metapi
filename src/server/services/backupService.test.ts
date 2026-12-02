@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 
 type DbModule = typeof import('../db/index.js');
 type BackupServiceModule = typeof import('./backupService.js');
@@ -337,6 +337,26 @@ describe('backupService', () => {
     expect(exportedSettingKeys).not.toContain('db_type');
     expect(exportedSettingKeys).not.toContain('db_url');
     expect(exportedSettingKeys).not.toContain('db_ssl');
+  });
+
+  it('rejects incomplete native backups and rolls back accounts if writing settings fails', async () => {
+    const full = await backupService.exportBackup('all');
+    const original = { name: 'Local site', url: 'https://local.example', platform: 'new-api' };
+    await db.insert(schema.sites).values(original).run();
+    for (const preferences of [null, { settings: null }]) {
+      await expect(backupService.importBackup({ ...full, type: undefined, preferences })).rejects.toThrow('设置分区');
+      expect(await db.select().from(schema.sites).all()).toMatchObject([original]);
+    }
+
+    await db.run(sql`CREATE TEMP TRIGGER fail_import_setting BEFORE INSERT ON settings
+      WHEN NEW.key = 'test_import_failure' BEGIN SELECT RAISE(ABORT, 'setting write failed'); END`);
+    try {
+      const preferences = { settings: [{ key: 'test_import_failure', value: true }] };
+      await expect(backupService.importBackup({ ...full, preferences })).rejects.toThrow();
+      expect(await db.select().from(schema.sites).all()).toMatchObject([original]);
+    } finally {
+      await db.run(sql`DROP TRIGGER fail_import_setting`);
+    }
   });
 
   it('ignores imported runtime database config settings', async () => {

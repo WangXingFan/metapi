@@ -35,6 +35,15 @@ describe('applyRuntimeSettings', () => {
     expect(config.globalAllowedModels).toEqual(['gpt-5.4', 'claude-3.7-sonnet']);
   });
 
+  it('reads model filters saved with the older double JSON encoding', () => {
+    applyRuntimeSettings(new Map([
+      ['global_blocked_brands', JSON.stringify(JSON.stringify([' OpenAI ']))],
+      ['global_allowed_models', JSON.stringify(JSON.stringify(['gpt-5.4', ' model-b ']))],
+    ]));
+    expect(config.globalBlockedBrands).toEqual(['OpenAI']);
+    expect(config.globalAllowedModels).toEqual(['gpt-5.4', 'model-b']);
+  });
+
   it('ignores persisted model availability probe settings from older versions', () => {
     applyRuntimeSettings(new Map([
       ['model_availability_probe_enabled', JSON.stringify(true)],

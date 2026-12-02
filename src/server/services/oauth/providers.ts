@@ -5,19 +5,7 @@ import { antigravityOauthProvider } from './antigravityProvider.js';
 
 export type OAuthProviderId = 'codex' | 'claude' | 'gemini-cli' | 'antigravity';
 
-export type OAuthProviderMetadata = {
-  provider: OAuthProviderId;
-  label: string;
-  platform: string;
-  enabled: boolean;
-  loginType: 'oauth';
-  requiresProjectId: boolean;
-  supportsDirectAccountRouting: boolean;
-  supportsCloudValidation: boolean;
-  supportsNativeProxy: boolean;
-};
-
-export type OAuthProviderExchangeResult = {
+export type OAuthProviderRefreshResult = {
   accessToken: string;
   refreshToken?: string;
   tokenExpiresAt?: number;
@@ -30,49 +18,8 @@ export type OAuthProviderExchangeResult = {
   providerData?: Record<string, unknown>;
 };
 
-export type OAuthProviderRefreshResult = OAuthProviderExchangeResult;
-
-export type OAuthProviderProxyHeaderInput = {
-  oauth: {
-    provider: string;
-    accountKey?: string;
-    accountId?: string;
-    projectId?: string;
-    providerData?: Record<string, unknown>;
-  };
-  downstreamHeaders?: Record<string, unknown>;
-};
-
 export interface OAuthProviderDefinition {
-  metadata: OAuthProviderMetadata;
-  site: {
-    name: string;
-    url: string;
-    platform: string;
-  };
-  loopback: {
-    host: string;
-    port: number;
-    path: string;
-    redirectUri: string;
-  };
-  buildAuthorizationUrl(input: {
-    state: string;
-    redirectUri: string;
-    codeVerifier: string;
-    projectId?: string;
-  }): Promise<string>;
-  resolveRedirectUri?(input: {
-    requestOrigin?: string;
-  }): string;
-  exchangeAuthorizationCode(input: {
-    code: string;
-    state: string;
-    redirectUri: string;
-    codeVerifier: string;
-    projectId?: string;
-    proxyUrl?: string | null;
-  }): Promise<OAuthProviderExchangeResult>;
+  provider: OAuthProviderId;
   refreshAccessToken(input: {
     refreshToken: string;
     oauth?: {
@@ -81,7 +28,6 @@ export interface OAuthProviderDefinition {
     };
     proxyUrl?: string | null;
   }): Promise<OAuthProviderRefreshResult>;
-  buildProxyHeaders?(input: OAuthProviderProxyHeaderInput): Record<string, string>;
 }
 
 const PROVIDERS: OAuthProviderDefinition[] = [
@@ -91,11 +37,7 @@ const PROVIDERS: OAuthProviderDefinition[] = [
   antigravityOauthProvider,
 ];
 
-const PROVIDER_BY_ID = new Map(PROVIDERS.map((provider) => [provider.metadata.provider, provider] as const));
-
-export function listOAuthProviderDefinitions(): OAuthProviderDefinition[] {
-  return PROVIDERS.slice();
-}
+const PROVIDER_BY_ID = new Map(PROVIDERS.map((provider) => [provider.provider, provider] as const));
 
 export function getOAuthProviderDefinition(provider: string): OAuthProviderDefinition | undefined {
   return PROVIDER_BY_ID.get(provider as OAuthProviderId);

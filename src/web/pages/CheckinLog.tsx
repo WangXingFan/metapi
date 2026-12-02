@@ -27,6 +27,7 @@ type CheckinQueueAccount = {
 type CheckinQueueStatus = {
   mode?: "cron" | "interval" | "spread";
   active?: boolean;
+  stoppedToday?: boolean;
   running?: boolean;
   waiting?: boolean;
   intervalMinutes?: number;
@@ -328,20 +329,22 @@ export default function CheckinLog() {
   );
 
   const queueActive = queueStatus?.active === true;
+  const stoppedToday = queueStatus?.stoppedToday === true;
   const spreadConfigured = queueStatus?.mode === "spread";
-  const canStopSpread = spreadConfigured || queueActive;
+  const canStopSpread = !stoppedToday && (spreadConfigured || queueActive);
   const progressPercent = clampProgressPercent(queueStatus?.progressPercent);
   const eligibleCount = Number(queueStatus?.eligibleCount || 0);
   const completedCount = Number(queueStatus?.completedCount || 0);
   const pendingCount = Number(queueStatus?.pendingCount || 0);
   const queueBadgeClass = queueActive
     ? (queueStatus?.running ? "badge-info" : "badge-warning")
-    : (spreadConfigured ? "badge-success" : "badge-muted");
+    : (spreadConfigured && !stoppedToday ? "badge-success" : "badge-muted");
   const queueBadgeLabel = queueActive
     ? (queueStatus?.running ? "签到中" : "等待中")
-    : (spreadConfigured ? "已启用" : "未运行");
+    : (stoppedToday ? "今日已停止" : spreadConfigured ? "已启用" : "未运行");
   const queueStatusText = queueStatusLoading && !queueStatus
     ? "正在读取错峰签到状态"
+    : stoppedToday ? "今日错峰签到已停止，明天 08:00 恢复"
     : queueStatus?.running && queueStatus.currentAccount
       ? `正在签到：${formatQueueAccount(queueStatus.currentAccount)}`
       : queueStatus?.waiting && queueStatus.nextRunAt
@@ -383,7 +386,7 @@ export default function CheckinLog() {
           <button
             type="button"
             onClick={handleTriggerAll}
-            disabled={triggering || stopping || queueActive}
+            disabled={triggering || stopping || queueActive || stoppedToday}
             className="btn btn-soft-primary"
           >
             {triggering ? (

@@ -39,6 +39,7 @@ vi.mock('../db/index.js', () => {
   };
 
   return {
+    runtimeDbDialect: 'sqlite',
     db: {
       select: () => selectChain,
       insert: () => insertChain,
@@ -72,6 +73,10 @@ vi.mock('./alertService.js', () => ({
 
 vi.mock('./balanceService.js', () => ({
   refreshBalance: (...args: unknown[]) => refreshBalanceMock(...args),
+}));
+
+vi.mock('./accountHealthService.js', () => ({
+  setAccountRuntimeHealth: vi.fn(),
 }));
 
 vi.mock('./accountCredentialService.js', () => ({

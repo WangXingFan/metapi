@@ -5,6 +5,7 @@ const checkinAllMock = vi.fn();
 const checkinAccountMock = vi.fn();
 const getSpreadCheckinStatusMock = vi.fn();
 const isSpreadCheckinActiveMock = vi.fn();
+const isSpreadCheckinStoppedTodayMock = vi.fn();
 const startSpreadCheckinNowMock = vi.fn();
 const stopSpreadCheckinTodayMock = vi.fn();
 
@@ -17,6 +18,7 @@ vi.mock('../../services/checkinScheduler.js', () => ({
   CHECKIN_SPREAD_START_CRON: '0 8 * * *',
   getSpreadCheckinStatus: (...args: unknown[]) => getSpreadCheckinStatusMock(...args),
   isSpreadCheckinActive: (...args: unknown[]) => isSpreadCheckinActiveMock(...args),
+  isSpreadCheckinStoppedToday: () => isSpreadCheckinStoppedTodayMock(),
   startSpreadCheckinNow: (...args: unknown[]) => startSpreadCheckinNowMock(...args),
   stopSpreadCheckinToday: (...args: unknown[]) => stopSpreadCheckinTodayMock(...args),
   updateCheckinSchedule: vi.fn(),
@@ -76,6 +78,7 @@ describe('POST /api/checkin/trigger background task dedupe', () => {
       progressPercent: 0,
     });
     isSpreadCheckinActiveMock.mockReturnValue(false);
+    isSpreadCheckinStoppedTodayMock.mockReturnValue(false);
     startSpreadCheckinNowMock.mockResolvedValue({ started: true, reused: false });
     const { __resetBackgroundTasksForTests } = await import('../../services/backgroundTaskService.js');
     __resetBackgroundTasksForTests();
@@ -83,6 +86,18 @@ describe('POST /api/checkin/trigger background task dedupe', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('reports that today is stopped without starting another task', async () => {
+    isSpreadCheckinStoppedTodayMock.mockReturnValue(true);
+    const { checkinRoutes } = await import('./checkin.js');
+    const app = Fastify();
+    await app.register(checkinRoutes);
+    const res = await app.inject({ method: 'POST', url: '/api/checkin/trigger' });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().message).toContain('明天 08:00');
+    expect(startSpreadCheckinNowMock).not.toHaveBeenCalled();
+    await app.close();
   });
 
   it('reuses the same background task while spread checkin startup is already running', async () => {

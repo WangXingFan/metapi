@@ -1,4 +1,5 @@
 import { db, schema } from '../db/index.js';
+import { patchAccountExtraConfig } from '../db/accountExtraConfigPatch.js';
 import { getAdapter } from './platforms/index.js';
 import { eq, and } from 'drizzle-orm';
 import { sendNotification } from './notifyService.js';
@@ -10,7 +11,6 @@ import {
   getAutoReloginConfig,
   getPlatformUserIdFromExtraConfig,
   guessPlatformUserIdFromUsername,
-  mergeAccountExtraConfig,
   resolveProxyUrlFromExtraConfig,
   resolvePlatformUserId,
 } from './accountExtraConfig.js';
@@ -240,7 +240,7 @@ async function executeCheckinAccount(accountId: number, options?: CheckinOptions
       updates.lastCheckinAt = new Date().toISOString();
     }
     if (!storedPlatformUserId && guessedPlatformUserId) {
-      updates.extraConfig = mergeAccountExtraConfig(account.extraConfig, {
+      updates.extraConfig = patchAccountExtraConfig({
         platformUserId: guessedPlatformUserId,
       });
     }

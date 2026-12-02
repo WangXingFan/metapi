@@ -536,6 +536,59 @@ a {
   box-shadow: var(--shadow-md);
 }
 
+.login-page {
+  display: grid;
+  grid-template-columns: minmax(0, 25rem);
+  place-content: center;
+  gap: 16px;
+  min-height: 100svh;
+  padding: 20px;
+  background: radial-gradient(ellipse at top, var(--color-primary-light), transparent 65%);
+}
+
+.login-form {
+  display: grid;
+  gap: 20px;
+  padding: clamp(24px, 5vw, 36px);
+}
+
+.login-form h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 8px;
+  font-size: 28px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+
+.login-form label {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.login-form input,
+.login-form .btn {
+  min-height: 46px;
+  font-size: 1rem;
+}
+
+.login-form .alert {
+  font-size: 1rem;
+}
+
+.login-links {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  color: var(--color-text-secondary);
+}
+
+.login-links a:hover {
+  text-decoration: underline;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;

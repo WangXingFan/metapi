@@ -215,6 +215,7 @@ describe('LiteAccounts', () => {
           balance: 42,
           todayReward: 3.5,
           last24hSpend: 1.25,
+          canReadUsageLogs: true,
           site: { id: 1, name: 'Alpha Site', url: 'https://alpha.example' },
         },
         {
@@ -224,6 +225,7 @@ describe('LiteAccounts', () => {
           balance: 10,
           todayReward: 0,
           last24hSpend: 0,
+          canReadUsageLogs: true,
           site: { id: 1, name: 'Alpha Site', url: 'https://alpha.example' },
         },
       ],
@@ -245,6 +247,8 @@ describe('LiteAccounts', () => {
       const text = collectText(root.root);
       expect(text).toContain('42.00+3.50近24h -1.25');
       expect(text).toContain('10.00');
+      expect(text).toContain('近24h 0.00');
+      expect(apiMock.getAccountUsage24h).not.toHaveBeenCalled();
       expect(text).not.toContain('+0.00');
       expect(text).not.toContain('-0.00');
     } finally {

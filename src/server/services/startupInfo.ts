@@ -2,7 +2,6 @@ type StartupSummaryInput = {
   port: number;
   host: string;
   authToken: string;
-  proxyToken?: string;
 };
 
 type StartupEndpoints = {

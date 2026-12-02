@@ -42,6 +42,8 @@ describe('settings and auth events', () => {
 
     config.authToken = 'old-admin-token-123';
     config.proxyToken = 'sk-old-proxy-token-123';
+    config.globalBlockedBrands = [];
+    config.globalAllowedModels = [];
     config.systemProxyUrl = '';
     config.checkinCron = '0 8 * * *';
     (config as any).checkinScheduleMode = 'cron';
@@ -110,6 +112,38 @@ describe('settings and auth events', () => {
     });
     expect(events[0].message || '').toContain('代理访问 Token');
     expect(events[0].message || '').toContain('签到 Cron');
+  });
+
+  it('saves and restores model filters without scheduling route rebuilds', async () => {
+    const { listBackgroundTasks } = await import('../../services/backgroundTaskService.js');
+    const tasksBefore = listBackgroundTasks().map((task) => task.id);
+    const saved = await app.inject({
+      method: 'PUT',
+      url: '/api/settings/runtime',
+      payload: { globalBlockedBrands: [' A ', 'A'], globalAllowedModels: ['model-a'] },
+    });
+    expect(saved.statusCode).toBe(200);
+    const settings = await db.select().from(schema.settings).all();
+    expect(settings).toEqual(expect.arrayContaining([
+      { key: 'global_blocked_brands', value: JSON.stringify(['A']) },
+      { key: 'global_allowed_models', value: JSON.stringify(['model-a']) },
+    ]));
+
+    const restored = await app.inject({
+      method: 'POST',
+      url: '/api/settings/backup/import',
+      payload: { data: {
+        version: '2.1', timestamp: Date.now(), type: 'preferences',
+        preferences: { settings: [
+          { key: 'global_blocked_brands', value: JSON.stringify([' B ']) },
+          { key: 'global_allowed_models', value: ['model-b'] },
+        ] },
+      } },
+    });
+    expect(restored.statusCode).toBe(200);
+    expect(config.globalBlockedBrands).toEqual(['B']);
+    expect(config.globalAllowedModels).toEqual(['model-b']);
+    expect(listBackgroundTasks().map((task) => task.id)).toEqual(tasksBefore);
   });
 
   it('ignores the obsolete model availability probe flag from older clients', async () => {

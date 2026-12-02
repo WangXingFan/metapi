@@ -5,11 +5,6 @@ import { config } from '../config.js';
 import { registerDesktopRoutes } from '../desktop.js';
 import { adminApiAuthMiddleware } from './auth.js';
 
-vi.mock('../services/downstreamApiKeyService.js', () => ({
-  authorizeDownstreamToken: vi.fn(),
-  consumeManagedKeyRequest: vi.fn(),
-}));
-
 describe('admin API authentication boundary', () => {
   let app: ReturnType<typeof Fastify>;
   const previousToken = config.authToken;

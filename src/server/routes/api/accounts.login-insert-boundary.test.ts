@@ -19,7 +19,6 @@ vi.mock('../../services/platforms/index.js', () => ({
 
 vi.mock('../../services/accountMutationWorkflow.js', () => ({
   convergeAccountMutation: (...args: unknown[]) => convergeAccountMutationMock(...args),
-  rebuildRoutesBestEffort: vi.fn(),
 }));
 
 vi.mock('../../db/insertHelpers.js', async () => {

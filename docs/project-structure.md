@@ -9,10 +9,8 @@ src/
   server/              # Fastify 服务端
     index.ts           # 服务入口与路由注册
     routes/api/        # 当前管理 API
-    routes/proxy/      # 仅保留 runtimeExecutor 兼容模块
     services/          # 业务服务
     db/                # Drizzle schema、迁移、运行时兼容
-    proxy-core/        # 当前仍被账号/模型运行链路引用的核心模块
   desktop/             # Electron 外壳
   shared/              # 前后端共享的轻量合约
 ```

@@ -4,6 +4,7 @@ import { fetch } from 'undici';
 import { config, normalizeTokenRouterFailureCooldownMaxSec } from '../../config.js';
 import { db, runtimeDbDialect, schema } from '../../db/index.js';
 import { upsertSetting } from '../../db/upsertSetting.js';
+import { parseStoredStringArray, toStringList } from '../../runtimeSettingsHydration.js';
 import * as routeRefreshWorkflow from '../../services/routeRefreshWorkflow.js';
 import { getAllBrandNames } from '../../services/brandMatcher.js';
 import {
@@ -268,21 +269,6 @@ async function testSystemProxyConnectivity(proxyUrl: string) {
   }
 }
 
-function toStringList(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value
-      .map((item) => (typeof item === 'string' ? item.trim() : ''))
-      .filter((item) => item.length > 0);
-  }
-  if (typeof value === 'string') {
-    return value
-      .split(',')
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
-  }
-  return [];
-}
-
 function parseProxyErrorKeywords(value: unknown): string[] {
   const splitKeywords = (input: string): string[] => input
     .split(/\r?\n|,/)
@@ -528,50 +514,12 @@ function applyImportedSettingToRuntime(key: string, value: unknown) {
       }
       return;
     }
-    case 'global_blocked_brands': {
-      try {
-        const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-        if (Array.isArray(parsed)) {
-          const nextBrands = parsed.filter((b): b is string => typeof b === 'string').map((b) => b.trim()).filter(Boolean);
-          const prev = JSON.stringify(config.globalBlockedBrands);
-          config.globalBlockedBrands = nextBrands;
-          if (prev !== JSON.stringify(nextBrands)) {
-            startBackgroundTask(
-              {
-                type: 'maintenance',
-                title: '品牌屏蔽变更后重建路由',
-                dedupeKey: 'refresh-models-and-rebuild-routes',
-              },
-              async () => routeRefreshWorkflow.refreshModelsAndRebuildRoutes(),
-            );
-          }
-        }
-      } catch {
-        return;
-      }
-      return;
-    }
+    case 'global_blocked_brands':
     case 'global_allowed_models': {
-      try {
-        const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-        if (Array.isArray(parsed)) {
-          const nextModels = parsed.filter((m): m is string => typeof m === 'string').map((m) => m.trim()).filter(Boolean);
-          const prev = JSON.stringify(config.globalAllowedModels);
-          config.globalAllowedModels = nextModels;
-          if (prev !== JSON.stringify(nextModels)) {
-            startBackgroundTask(
-              {
-                type: 'maintenance',
-                title: '模型白名单变更后重建路由',
-                dedupeKey: 'refresh-models-and-rebuild-routes',
-              },
-              async () => routeRefreshWorkflow.refreshModelsAndRebuildRoutes(),
-            );
-          }
-        }
-      } catch {
-        return;
-      }
+      const parsed = parseStoredStringArray(value);
+      if (!parsed) return;
+      const field = key === 'global_blocked_brands' ? 'globalBlockedBrands' : 'globalAllowedModels';
+      config[field] = parsed;
       return;
     }
     case 'webhook_url': {
@@ -1426,50 +1374,24 @@ export async function settingsRoutes(app: FastifyInstance) {
       if (!Array.isArray(body.globalBlockedBrands)) {
         return reply.code(400).send({ error: 'globalBlockedBrands must be an array of strings' });
       }
-      const nextBrands = body.globalBlockedBrands.filter((b): b is string => typeof b === 'string').map((b) => b.trim()).filter(Boolean);
-      const uniqueBrands = Array.from(new Set(nextBrands));
-      const prev = JSON.stringify(config.globalBlockedBrands);
-      const next = JSON.stringify(uniqueBrands);
-      if (prev !== next) {
+      const uniqueBrands = [...new Set(toStringList(body.globalBlockedBrands))];
+      if (JSON.stringify(config.globalBlockedBrands) !== JSON.stringify(uniqueBrands)) {
         changedLabels.push('全局品牌屏蔽');
       }
+      await upsertSetting('global_blocked_brands', uniqueBrands);
       config.globalBlockedBrands = uniqueBrands;
-      upsertSetting('global_blocked_brands', JSON.stringify(uniqueBrands));
-      if (prev !== next) {
-        startBackgroundTask(
-          {
-            type: 'maintenance',
-            title: '品牌屏蔽变更后重建路由',
-            dedupeKey: 'refresh-models-and-rebuild-routes',
-          },
-          async () => routeRefreshWorkflow.refreshModelsAndRebuildRoutes(),
-        );
-      }
     }
 
     if (body.globalAllowedModels !== undefined) {
       if (!Array.isArray(body.globalAllowedModels)) {
         return reply.code(400).send({ error: 'globalAllowedModels must be an array of strings' });
       }
-      const nextModels = body.globalAllowedModels.filter((m): m is string => typeof m === 'string').map((m) => m.trim()).filter(Boolean);
-      const uniqueModels = Array.from(new Set(nextModels));
-      const prev = JSON.stringify(config.globalAllowedModels);
-      const next = JSON.stringify(uniqueModels);
-      if (prev !== next) {
+      const uniqueModels = [...new Set(toStringList(body.globalAllowedModels))];
+      if (JSON.stringify(config.globalAllowedModels) !== JSON.stringify(uniqueModels)) {
         changedLabels.push('全局模型白名单');
       }
+      await upsertSetting('global_allowed_models', uniqueModels);
       config.globalAllowedModels = uniqueModels;
-      upsertSetting('global_allowed_models', JSON.stringify(uniqueModels));
-      if (prev !== next) {
-        startBackgroundTask(
-          {
-            type: 'maintenance',
-            title: '模型白名单变更后重建路由',
-            dedupeKey: 'refresh-models-and-rebuild-routes',
-          },
-          async () => routeRefreshWorkflow.refreshModelsAndRebuildRoutes(),
-        );
-      }
     }
 
     if (body.webhookUrl !== undefined) {

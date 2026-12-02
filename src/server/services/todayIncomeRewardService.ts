@@ -98,25 +98,24 @@ export function updateTodayIncomeSnapshot(
     return JSON.stringify(parseObject(extraConfig));
   }
 
+  return mergeAccountExtraConfig(extraConfig, { todayIncomeSnapshot: buildTodayIncomeSnapshot(extraConfig, income, now) });
+}
+
+export function buildTodayIncomeSnapshot(
+  extraConfig: string | Record<string, unknown> | null | undefined,
+  income: number,
+  now = new Date(),
+): TodayIncomeSnapshot {
   const day = formatLocalDate(now);
   const existing = extractTodayIncomeSnapshot(extraConfig);
   let baseline = income;
-  let latest = income;
 
   if (existing && existing.day === day) {
     baseline = typeof existing.baseline === 'number' ? existing.baseline : existing.latest;
     if (income < baseline) baseline = income;
-    latest = income;
   }
 
-  return mergeAccountExtraConfig(extraConfig, {
-    todayIncomeSnapshot: {
-      day,
-      baseline,
-      latest,
-      updatedAt: now.toISOString(),
-    },
-  });
+  return { day, baseline, latest: income, updatedAt: now.toISOString() };
 }
 
 export function estimateRewardWithTodayIncomeFallback(input: EstimateRewardInput): number {

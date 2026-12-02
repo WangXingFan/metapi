@@ -30,10 +30,6 @@ export type CoverageBatchRebuildResult =
   | { success: true; result: DisabledRouteRebuildResult }
   | { success: false; error: string };
 
-export async function rebuildRoutesBestEffort(): Promise<boolean> {
-  return false;
-}
-
 function buildSkippedModelRefreshResult(accountId: number): ModelRefreshResult {
   return {
     accountId,

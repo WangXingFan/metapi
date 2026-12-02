@@ -30,6 +30,13 @@ describe('CheckinLog pagination', () => {
   const button = (label: string) => root.root.find((node) => node.type === 'button' && text(node).trim() === label);
   const lastQuery = () => new URLSearchParams(apiMock.getCheckinLogs.mock.calls.at(-1)?.[0]);
 
+  it('disables starting a stopped queue until the next day', async () => {
+    apiMock.getCheckinStatus.mockResolvedValue({ mode: 'spread', active: false, stoppedToday: true });
+    await act(async () => { root = create(<CheckinLog />); });
+    expect(button('开始错峰签到').props.disabled).toBe(true);
+    expect(text(root.root)).toContain('明天 08:00');
+  });
+
   it('requests older pages from the server and resets pagination when filters change', async () => {
     await act(async () => { root = create(<CheckinLog />); });
     expect(lastQuery().get('limit')).toBe('50');

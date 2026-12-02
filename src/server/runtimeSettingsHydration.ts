@@ -16,7 +16,7 @@ export function parseSettingFromMap<T>(settingsMap: Map<string, string>, key: st
   }
 }
 
-function toStringList(value: unknown): string[] {
+export function toStringList(value: unknown): string[] {
   if (Array.isArray(value)) {
     return value
       .map((item) => (typeof item === 'string' ? item.trim() : ''))
@@ -29,6 +29,18 @@ function toStringList(value: unknown): string[] {
       .filter((item) => item.length > 0);
   }
   return [];
+}
+
+export function parseStoredStringArray(value: unknown): string[] | undefined {
+  // Older model filter settings contain a JSON string inside the setting's JSON value.
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return undefined;
+    }
+  }
+  return Array.isArray(value) ? toStringList(value) : undefined;
 }
 
 export function applyRuntimeSettings(settingsMap: Map<string, string>) {
@@ -66,14 +78,12 @@ export function applyRuntimeSettings(settingsMap: Map<string, string>) {
     config.proxyEmptyContentFailEnabled = proxyEmptyContentFailEnabled;
   }
 
-  const globalBlockedBrands = parseSettingFromMap<string[]>(settingsMap, 'global_blocked_brands');
-  if (Array.isArray(globalBlockedBrands)) {
-    config.globalBlockedBrands = globalBlockedBrands.filter((b): b is string => typeof b === 'string').map((b) => b.trim()).filter(Boolean);
-  }
+  const globalBlockedBrands = parseStoredStringArray(parseSettingFromMap(settingsMap, 'global_blocked_brands'));
+  if (globalBlockedBrands) config.globalBlockedBrands = globalBlockedBrands;
 
   const globalAllowedModels = parseSettingFromMap<string[] | string>(settingsMap, 'global_allowed_models');
   if (globalAllowedModels !== undefined) {
-    config.globalAllowedModels = toStringList(globalAllowedModels);
+    config.globalAllowedModels = parseStoredStringArray(globalAllowedModels) ?? toStringList(globalAllowedModels);
   }
 
   const codexHeaderDefaults = parseSettingFromMap<unknown>(settingsMap, 'codex_header_defaults');

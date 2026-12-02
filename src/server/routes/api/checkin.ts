@@ -6,6 +6,7 @@ import {
   CHECKIN_SPREAD_START_CRON,
   getSpreadCheckinStatus,
   isSpreadCheckinActive,
+  isSpreadCheckinStoppedToday,
   startSpreadCheckinNow,
   stopSpreadCheckinToday,
   updateCheckinSchedule,
@@ -16,6 +17,9 @@ import { listCheckinLogs, parseCheckinLogQuery } from '../../services/checkinLog
 export async function checkinRoutes(app: FastifyInstance) {
   // Start staggered check-in for eligible accounts.
   app.post('/api/checkin/trigger', async (_, reply) => {
+    if (isSpreadCheckinStoppedToday()) {
+      return reply.code(409).send({ message: '今日错峰签到已停止，明天 08:00 恢复' });
+    }
     if (isSpreadCheckinActive()) {
       return reply.code(202).send({
         success: true,
@@ -48,6 +52,7 @@ export async function checkinRoutes(app: FastifyInstance) {
         await upsertSetting('checkin_schedule_mode', 'spread');
         await upsertSetting('checkin_spread_interval_minutes', config.checkinSpreadIntervalMinutes);
         const result = await startSpreadCheckinNow();
+        if (result.stoppedToday) throw new Error('今日错峰签到已停止');
         return {
           ...result,
           mode: 'spread',

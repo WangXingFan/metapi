@@ -171,134 +171,44 @@ export function Login({
   };
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        display: "grid",
-        placeItems: "center",
-        padding: 20,
-        background:
-          "radial-gradient(circle at top left, rgba(234,88,12,0.08), transparent 40%), radial-gradient(circle at bottom right, rgba(79,70,229,0.08), transparent 35%), var(--color-bg)",
-      }}
-    >
-      <div
-        className="card animate-scale-in"
-        style={{
-          width: "min(1000px, 100%)",
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-          overflow: "hidden",
+    <main className="login-page">
+      <form
+        className="card login-form animate-scale-in"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleLogin();
         }}
       >
-        <section
-          style={{
-            padding: 36,
-            background: "linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #ea580c 100%)",
-            color: "#fff",
-            display: "grid",
-            gap: 20,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <img src="/logo.png" alt="Metapi" style={{ width: 48, height: 48, borderRadius: 12 }} />
-            <div>
-              <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: "-0.02em" }}>Metapi Lite</div>
-              <div style={{ fontSize: 13, color: "rgba(255,255,255,0.75)" }}>
-                {t("仅保留站点、账户、Key、签到、导入导出")}
-              </div>
-            </div>
-          </div>
-          <div style={{ fontSize: 32, lineHeight: 1.2, fontWeight: 800, maxWidth: 420, letterSpacing: "-0.03em" }}>
-            {t("面向运维闭环的极简工作台")}
-          </div>
-          <div style={{ fontSize: 15, lineHeight: 1.8, color: "rgba(255,255,255,0.85)" }}>
-            {t("这一版移除了仪表盘、代理、路由、监控、OAuth、日志分析等扩展面板，只保留最短管理路径。")}
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-            {["添加站点", "添加账户", "获取 Key", "执行签到", "导入导出"].map((item) => (
-              <span
-                key={item}
-                style={{
-                  padding: "8px 14px",
-                  borderRadius: 999,
-                  background: "rgba(255,255,255,0.1)",
-                  border: "1px solid rgba(255,255,255,0.15)",
-                  fontSize: 13,
-                  fontWeight: 600,
-                  backdropFilter: "blur(8px)",
-                }}
-              >
-                {t(item)}
-              </span>
-            ))}
-          </div>
-          <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12 }}>
-            <a href={SITE_DOCS_URL} target="_blank" rel="noreferrer" style={{ color: "#f8fafc" }}>
-              {t("部署文档")}
-            </a>
-            <a href={SITE_GITHUB_URL} target="_blank" rel="noreferrer" style={{ color: "#f8fafc" }}>
-              GitHub
-            </a>
-          </div>
-        </section>
+        <h1>
+          <img src="/logo.png" alt="" width="40" height="40" />
+          Metapi Lite
+        </h1>
 
-        <section style={{ padding: 36, display: "grid", gap: 20, alignContent: "center" }}>
-          <div>
-            <div style={{ fontSize: 14, color: "var(--color-text-muted)", marginBottom: 10, fontWeight: 600 }}>
-              {t("管理员入口")}
-            </div>
-            <h2 style={{ margin: 0, fontSize: 32, lineHeight: 1.2, fontWeight: 800, letterSpacing: "-0.03em" }}>{t("登录")}</h2>
-            <p style={{ fontSize: 14, color: "var(--color-text-secondary)", lineHeight: 1.7, marginTop: 8 }}>
-              {t("输入管理员令牌后进入精简版工作台。")}
-            </p>
-          </div>
+        <label>
+          {t("管理员令牌")}
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={token}
+            aria-describedby={error ? "login-error" : undefined}
+            onChange={(event) => {
+              setToken(event.target.value);
+              setError("");
+            }}
+          />
+        </label>
+        {error && <div id="login-error" role="alert" className="alert alert-error">{error}</div>}
 
-          <label>
-            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-secondary)", marginBottom: 8 }}>
-              {t("管理员令牌")}
-            </div>
-            <input
-              type="password"
-              value={token}
-              onChange={(event) => {
-                setToken(event.target.value);
-                setError("");
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  void handleLogin();
-                }
-              }}
-              placeholder={t("请输入管理员令牌")}
-              style={{
-                width: "100%",
-                padding: "14px 16px",
-                border: "1px solid var(--color-border)",
-                borderRadius: "var(--radius-sm)",
-                fontSize: 15,
-                background: "var(--color-bg)",
-                color: "var(--color-text-primary)",
-              }}
-            />
-          </label>
+        <button type="submit" className="btn btn-primary" disabled={loading || !token.trim()}>
+          {loading ? t("验证中...") : t("登录")}
+        </button>
+      </form>
 
-          {error ? <div className="alert alert-error">{error}</div> : null}
-
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={loading || !token.trim()}
-            onClick={() => void handleLogin()}
-          >
-            {loading ? t("验证中...") : t("登录")}
-          </button>
-
-          <div style={{ fontSize: 13, color: "var(--color-text-muted)", lineHeight: 1.7 }}>
-            {t("登录只校验本地管理端权限，不会把管理员令牌发送到第三方站点。")}
-          </div>
-        </section>
-      </div>
-    </div>
+      <footer className="login-links">
+        <a href={SITE_DOCS_URL} target="_blank" rel="noreferrer">{t("部署文档")}</a>
+        <a href={SITE_GITHUB_URL} target="_blank" rel="noreferrer">GitHub</a>
+      </footer>
+    </main>
   );
 }
 

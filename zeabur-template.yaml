@@ -3,22 +3,20 @@ kind: Template
 metadata:
   name: Metapi
 spec:
-  description: Meta-layer management and unified proxy for AI API aggregation platforms.
+  description: Manage relay sites, accounts, API keys, check-ins, and backups with Metapi Lite.
   icon: https://raw.githubusercontent.com/cita-777/metapi/main/docs/logos/logo-icon-512.png
   coverImage: https://raw.githubusercontent.com/cita-777/metapi/main/docs/logos/logo-banner.png
   tags:
     - AI
     - Tool
-    - Proxy
   readme: |-
     # Metapi (Zeabur Template)
 
-    Metapi is an AI API aggregation proxy with token routing, account management, monitoring, and admin dashboard.
+    Metapi Lite manages relay sites, accounts, API keys, check-ins, and backups.
 
     ## Required Variables
 
     - `AUTH_TOKEN`: Admin login token for the dashboard.
-    - `PROXY_TOKEN`: Bearer token for downstream `/v1/*` proxy requests.
 
     ## Data Persistence
 
@@ -28,10 +26,6 @@ spec:
       type: STRING
       name: Admin Token
       description: Dashboard login token (must be strong and private).
-    - key: PROXY_TOKEN
-      type: STRING
-      name: Proxy Token
-      description: Bearer token used by downstream clients.
     - key: TZ
       type: STRING
       name: Time Zone
@@ -58,9 +52,6 @@ spec:
           AUTH_TOKEN:
             default: ${AUTH_TOKEN}
             expose: false
-          PROXY_TOKEN:
-            default: ${PROXY_TOKEN}
-            expose: false
           ACCOUNT_CREDENTIAL_SECRET:
             default: ${AUTH_TOKEN}
             expose: false
@@ -78,14 +69,11 @@ spec:
             default: production
 localization:
   zh-CN:
-    description: Metapi 是一个 AI 中转聚合代理，提供路由、监控和管理后台。
+    description: Metapi Lite 提供中转站点、账户、账号 Key、签到和备份管理。
     variables:
       - key: AUTH_TOKEN
         name: 管理员令牌
         description: 用于登录后台的管理员令牌（请设置强密码）。
-      - key: PROXY_TOKEN
-        name: 代理令牌
-        description: 下游客户端调用 /v1/* 时使用的 Bearer Token。
       - key: TZ
         name: 时区
         description: 服务时区（影响定时任务和日志时间）。
@@ -95,12 +83,11 @@ localization:
     readme: |-
       # Metapi (Zeabur 模板)
 
-      Metapi 是一个 AI 中转聚合代理，支持 Token 路由、账号管理、监控和管理后台。
+      Metapi Lite 用于管理中转站点、账户、账号 Key、签到和备份。
 
       ## 必填变量
 
       - `AUTH_TOKEN`：后台管理员登录令牌
-      - `PROXY_TOKEN`：下游调用 `/v1/*` 使用的 Bearer Token
 
       ## 数据持久化
 

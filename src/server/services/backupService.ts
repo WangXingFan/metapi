@@ -8,7 +8,7 @@ import { mergeAccountExtraConfig } from './accountExtraConfig.js';
 import { getOauthInfoFromAccount } from './oauth/oauthAccount.js';
 import { PLATFORM_ALIASES, detectPlatformByUrlHint } from '../../shared/platformIdentity.js';
 
-const BACKUP_VERSION = '2.1';
+import { BACKUP_VERSION, nativeBackupSectionError } from '../../shared/backupFormat.js';
 
 export type BackupExportType = 'all' | 'accounts' | 'preferences';
 
@@ -121,6 +121,7 @@ interface PreferencesBackupSection {
 
 interface BackupFullV2 {
   version: string;
+  type: 'all';
   timestamp: number;
   accounts: AccountsBackupSection;
   preferences: PreferencesBackupSection;
@@ -453,7 +454,7 @@ function buildRuntimeIdentityIndexesFromSection(section: AccountsBackupSection):
   };
 }
 
-async function collectCurrentRuntimeStateSnapshot(): Promise<RuntimeStateSnapshot> {
+async function collectCurrentRuntimeStateSnapshot(tx: typeof db): Promise<RuntimeStateSnapshot> {
   const [
     sites,
     accounts,
@@ -467,17 +468,17 @@ async function collectCurrentRuntimeStateSnapshot(): Promise<RuntimeStateSnapsho
     tokenModelAvailability,
     downstreamApiKeys,
   ] = await Promise.all([
-    db.select().from(schema.sites).all(),
-    db.select().from(schema.accounts).all(),
-    db.select().from(schema.accountTokens).all(),
-    db.select().from(schema.tokenRoutes).all(),
-    db.select().from(schema.routeChannels).all(),
-    db.select().from(schema.proxyLogs).all(),
-    db.select().from(schema.checkinLogs).all(),
-    db.select().from(schema.siteAnnouncements).all(),
-    db.select().from(schema.modelAvailability).all(),
-    db.select().from(schema.tokenModelAvailability).all(),
-    db.select().from(schema.downstreamApiKeys).all(),
+    tx.select().from(schema.sites).all(),
+    tx.select().from(schema.accounts).all(),
+    tx.select().from(schema.accountTokens).all(),
+    tx.select().from(schema.tokenRoutes).all(),
+    tx.select().from(schema.routeChannels).all(),
+    tx.select().from(schema.proxyLogs).all(),
+    tx.select().from(schema.checkinLogs).all(),
+    tx.select().from(schema.siteAnnouncements).all(),
+    tx.select().from(schema.modelAvailability).all(),
+    tx.select().from(schema.tokenModelAvailability).all(),
+    tx.select().from(schema.downstreamApiKeys).all(),
   ]);
 
   const siteKeyById = new Map<number, string>();
@@ -1379,6 +1380,7 @@ export async function exportBackup(type: BackupExportType): Promise<BackupV2> {
   return {
     version: BACKUP_VERSION,
     timestamp: now,
+    type: 'all',
     accounts: await exportAccountsSection(),
     preferences: await exportPreferencesSection(),
   };
@@ -1496,340 +1498,336 @@ function detectImportMetadata(data: RawBackupData): {
   };
 }
 
-async function importAccountsSection(section: AccountsBackupSection): Promise<void> {
-  const runtimeState = await collectCurrentRuntimeStateSnapshot();
+async function importAccountsSection(tx: typeof db, section: AccountsBackupSection): Promise<void> {
+  const runtimeState = await collectCurrentRuntimeStateSnapshot(tx);
   const importedIndexes = buildRuntimeIdentityIndexesFromSection(section);
   const shouldReplaceSiteDisabledModels = Array.isArray(section.siteDisabledModels);
   const shouldReplaceManualModels = Array.isArray(section.manualModels);
   const shouldReplaceDownstreamApiKeys = Array.isArray(section.downstreamApiKeys);
 
-  await db.transaction(async (tx) => {
-    if (shouldReplaceDownstreamApiKeys) {
-      await tx.delete(schema.downstreamApiKeys).run();
-    }
-    await tx.delete(schema.proxyLogs).run();
-    await tx.delete(schema.routeChannels).run();
-    await tx.delete(schema.routeGroupSources).run();
-    await tx.delete(schema.tokenRoutes).run();
-    await tx.delete(schema.tokenModelAvailability).run();
-    await tx.delete(schema.modelAvailability).run();
-    await tx.delete(schema.accountTokens).run();
-    await tx.delete(schema.accounts).run();
-    await tx.delete(schema.sites).run();
+  if (shouldReplaceDownstreamApiKeys) {
+    await tx.delete(schema.downstreamApiKeys).run();
+  }
+  await tx.delete(schema.proxyLogs).run();
+  await tx.delete(schema.routeChannels).run();
+  await tx.delete(schema.routeGroupSources).run();
+  await tx.delete(schema.tokenRoutes).run();
+  await tx.delete(schema.tokenModelAvailability).run();
+  await tx.delete(schema.modelAvailability).run();
+  await tx.delete(schema.accountTokens).run();
+  await tx.delete(schema.accounts).run();
+  await tx.delete(schema.sites).run();
 
-    for (const row of section.sites) {
-      await tx.insert(schema.sites).values({
-        id: row.id,
-        name: row.name,
-        url: row.url,
-        externalCheckinUrl: row.externalCheckinUrl ?? null,
-        platform: row.platform,
-        proxyUrl: row.proxyUrl ?? null,
-        useSystemProxy: row.useSystemProxy ?? false,
-        customHeaders: row.customHeaders ?? null,
-        status: row.status || 'active',
-        isPinned: row.isPinned ?? false,
-        sortOrder: row.sortOrder ?? 0,
-        globalWeight: row.globalWeight ?? 1,
-        apiKey: row.apiKey,
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-      }).run();
-    }
+  for (const row of section.sites) {
+    await tx.insert(schema.sites).values({
+      id: row.id,
+      name: row.name,
+      url: row.url,
+      externalCheckinUrl: row.externalCheckinUrl ?? null,
+      platform: row.platform,
+      proxyUrl: row.proxyUrl ?? null,
+      useSystemProxy: row.useSystemProxy ?? false,
+      customHeaders: row.customHeaders ?? null,
+      status: row.status || 'active',
+      isPinned: row.isPinned ?? false,
+      sortOrder: row.sortOrder ?? 0,
+      globalWeight: row.globalWeight ?? 1,
+      apiKey: row.apiKey,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }).run();
+  }
 
-    for (const row of section.siteApiEndpoints || []) {
-      await tx.insert(schema.siteApiEndpoints).values({
-        id: row.id,
+  for (const row of section.siteApiEndpoints || []) {
+    await tx.insert(schema.siteApiEndpoints).values({
+      id: row.id,
+      siteId: row.siteId,
+      url: row.url,
+      enabled: row.enabled ?? true,
+      sortOrder: row.sortOrder ?? 0,
+      cooldownUntil: row.cooldownUntil ?? null,
+      lastSelectedAt: row.lastSelectedAt ?? null,
+      lastFailedAt: row.lastFailedAt ?? null,
+      lastFailureReason: row.lastFailureReason ?? null,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }).run();
+  }
+
+  for (const row of section.accounts) {
+    const oauthColumns = resolveImportedOauthColumns(row);
+    const accountKey = importedIndexes.accountKeyById.get(row.id);
+    const runtimeAccount = accountKey ? runtimeState.accountRuntimeByKey.get(accountKey) : undefined;
+    await tx.insert(schema.accounts).values({
+      id: row.id,
+      siteId: row.siteId,
+      username: row.username,
+      accessToken: row.accessToken,
+      apiToken: row.apiToken,
+      oauthProvider: oauthColumns.oauthProvider,
+      oauthAccountKey: oauthColumns.oauthAccountKey,
+      oauthProjectId: oauthColumns.oauthProjectId,
+      balance: row.balance,
+      balanceUsed: runtimeAccount?.balanceUsed ?? row.balanceUsed,
+      quota: row.quota,
+      unitCost: row.unitCost,
+      valueScore: row.valueScore,
+      status: row.status,
+      isPinned: row.isPinned ?? false,
+      sortOrder: row.sortOrder ?? 0,
+      checkinEnabled: row.checkinEnabled,
+      lastCheckinAt: runtimeAccount?.lastCheckinAt ?? row.lastCheckinAt,
+      lastBalanceRefresh: runtimeAccount?.lastBalanceRefresh ?? row.lastBalanceRefresh,
+      extraConfig: row.extraConfig,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }).run();
+  }
+
+  for (const row of section.accountTokens) {
+    await tx.insert(schema.accountTokens).values({
+      id: row.id,
+      accountId: row.accountId,
+      name: row.name,
+      token: row.token,
+      tokenGroup: row.tokenGroup ?? null,
+      valueStatus: row.valueStatus ?? 'ready',
+      source: row.source,
+      enabled: row.enabled,
+      isDefault: row.isDefault,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }).run();
+  }
+
+  for (const row of section.tokenRoutes) {
+    await tx.insert(schema.tokenRoutes).values({
+      id: row.id,
+      modelPattern: row.modelPattern,
+      displayName: row.displayName ?? null,
+      displayIcon: row.displayIcon ?? null,
+      modelMapping: row.modelMapping,
+      routeMode: row.routeMode ?? 'pattern',
+      decisionSnapshot: row.decisionSnapshot ?? null,
+      decisionRefreshedAt: row.decisionRefreshedAt ?? null,
+      routingStrategy: row.routingStrategy ?? 'weighted',
+      enabled: row.enabled,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    }).run();
+  }
+
+  for (const row of section.routeGroupSources || []) {
+    await tx.insert(schema.routeGroupSources).values({
+      id: row.id,
+      groupRouteId: row.groupRouteId,
+      sourceRouteId: row.sourceRouteId,
+    }).run();
+  }
+
+  for (const row of section.routeChannels) {
+    const channelKey = importedIndexes.channelKeyById.get(row.id);
+    const runtimeChannel = channelKey ? runtimeState.routeChannelRuntimeByKey.get(channelKey) : undefined;
+    await tx.insert(schema.routeChannels).values({
+      id: row.id,
+      routeId: row.routeId,
+      accountId: row.accountId,
+      tokenId: row.tokenId,
+      sourceModel: row.sourceModel ?? null,
+      priority: row.priority,
+      weight: row.weight,
+      enabled: row.enabled,
+      manualOverride: row.manualOverride,
+      successCount: runtimeChannel?.successCount ?? row.successCount,
+      failCount: runtimeChannel?.failCount ?? row.failCount,
+      totalLatencyMs: runtimeChannel?.totalLatencyMs ?? row.totalLatencyMs,
+      totalCost: runtimeChannel?.totalCost ?? row.totalCost,
+      lastUsedAt: runtimeChannel?.lastUsedAt ?? row.lastUsedAt,
+      lastSelectedAt: runtimeChannel?.lastSelectedAt ?? row.lastSelectedAt ?? null,
+      lastFailAt: runtimeChannel?.lastFailAt ?? row.lastFailAt,
+      consecutiveFailCount: runtimeChannel?.consecutiveFailCount ?? row.consecutiveFailCount ?? 0,
+      cooldownLevel: runtimeChannel?.cooldownLevel ?? row.cooldownLevel ?? 0,
+      cooldownUntil: runtimeChannel?.cooldownUntil ?? row.cooldownUntil,
+    }).run();
+  }
+
+  if (shouldReplaceSiteDisabledModels) {
+    for (const row of section.siteDisabledModels || []) {
+      await tx.insert(schema.siteDisabledModels).values({
         siteId: row.siteId,
-        url: row.url,
-        enabled: row.enabled ?? true,
-        sortOrder: row.sortOrder ?? 0,
-        cooldownUntil: row.cooldownUntil ?? null,
-        lastSelectedAt: row.lastSelectedAt ?? null,
-        lastFailedAt: row.lastFailedAt ?? null,
-        lastFailureReason: row.lastFailureReason ?? null,
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
+        modelName: row.modelName,
       }).run();
     }
+  }
 
-    for (const row of section.accounts) {
-      const oauthColumns = resolveImportedOauthColumns(row);
-      const accountKey = importedIndexes.accountKeyById.get(row.id);
-      const runtimeAccount = accountKey ? runtimeState.accountRuntimeByKey.get(accountKey) : undefined;
-      await tx.insert(schema.accounts).values({
-        id: row.id,
-        siteId: row.siteId,
-        username: row.username,
-        accessToken: row.accessToken,
-        apiToken: row.apiToken,
-        oauthProvider: oauthColumns.oauthProvider,
-        oauthAccountKey: oauthColumns.oauthAccountKey,
-        oauthProjectId: oauthColumns.oauthProjectId,
-        balance: row.balance,
-        balanceUsed: runtimeAccount?.balanceUsed ?? row.balanceUsed,
-        quota: row.quota,
-        unitCost: row.unitCost,
-        valueScore: row.valueScore,
-        status: row.status,
-        isPinned: row.isPinned ?? false,
-        sortOrder: row.sortOrder ?? 0,
-        checkinEnabled: row.checkinEnabled,
-        lastCheckinAt: runtimeAccount?.lastCheckinAt ?? row.lastCheckinAt,
-        lastBalanceRefresh: runtimeAccount?.lastBalanceRefresh ?? row.lastBalanceRefresh,
-        extraConfig: row.extraConfig,
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-      }).run();
-    }
-
-    for (const row of section.accountTokens) {
-      await tx.insert(schema.accountTokens).values({
-        id: row.id,
-        accountId: row.accountId,
-        name: row.name,
-        token: row.token,
-        tokenGroup: row.tokenGroup ?? null,
-        valueStatus: row.valueStatus ?? 'ready',
-        source: row.source,
-        enabled: row.enabled,
-        isDefault: row.isDefault,
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-      }).run();
-    }
-
-    for (const row of section.tokenRoutes) {
-      await tx.insert(schema.tokenRoutes).values({
-        id: row.id,
-        modelPattern: row.modelPattern,
-        displayName: row.displayName ?? null,
-        displayIcon: row.displayIcon ?? null,
-        modelMapping: row.modelMapping,
-        routeMode: row.routeMode ?? 'pattern',
-        decisionSnapshot: row.decisionSnapshot ?? null,
-        decisionRefreshedAt: row.decisionRefreshedAt ?? null,
-        routingStrategy: row.routingStrategy ?? 'weighted',
-        enabled: row.enabled,
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-      }).run();
-    }
-
-    for (const row of section.routeGroupSources || []) {
-      await tx.insert(schema.routeGroupSources).values({
-        id: row.id,
-        groupRouteId: row.groupRouteId,
-        sourceRouteId: row.sourceRouteId,
-      }).run();
-    }
-
-    for (const row of section.routeChannels) {
-      const channelKey = importedIndexes.channelKeyById.get(row.id);
-      const runtimeChannel = channelKey ? runtimeState.routeChannelRuntimeByKey.get(channelKey) : undefined;
-      await tx.insert(schema.routeChannels).values({
-        id: row.id,
-        routeId: row.routeId,
-        accountId: row.accountId,
-        tokenId: row.tokenId,
-        sourceModel: row.sourceModel ?? null,
-        priority: row.priority,
-        weight: row.weight,
-        enabled: row.enabled,
-        manualOverride: row.manualOverride,
-        successCount: runtimeChannel?.successCount ?? row.successCount,
-        failCount: runtimeChannel?.failCount ?? row.failCount,
-        totalLatencyMs: runtimeChannel?.totalLatencyMs ?? row.totalLatencyMs,
-        totalCost: runtimeChannel?.totalCost ?? row.totalCost,
-        lastUsedAt: runtimeChannel?.lastUsedAt ?? row.lastUsedAt,
-        lastSelectedAt: runtimeChannel?.lastSelectedAt ?? row.lastSelectedAt ?? null,
-        lastFailAt: runtimeChannel?.lastFailAt ?? row.lastFailAt,
-        consecutiveFailCount: runtimeChannel?.consecutiveFailCount ?? row.consecutiveFailCount ?? 0,
-        cooldownLevel: runtimeChannel?.cooldownLevel ?? row.cooldownLevel ?? 0,
-        cooldownUntil: runtimeChannel?.cooldownUntil ?? row.cooldownUntil,
-      }).run();
-    }
-
-    if (shouldReplaceSiteDisabledModels) {
-      for (const row of section.siteDisabledModels || []) {
-        await tx.insert(schema.siteDisabledModels).values({
-          siteId: row.siteId,
-          modelName: row.modelName,
-        }).run();
+  const importedManualModelKeys = new Set<string>();
+  if (shouldReplaceManualModels) {
+    const checkedAt = new Date().toISOString();
+    for (const row of section.manualModels || []) {
+      const accountKey = importedIndexes.accountKeyById.get(row.accountId);
+      if (accountKey) {
+        importedManualModelKeys.add(buildModelAvailabilityIdentityKey(accountKey, row.modelName));
       }
-    }
-
-    const importedManualModelKeys = new Set<string>();
-    if (shouldReplaceManualModels) {
-      const checkedAt = new Date().toISOString();
-      for (const row of section.manualModels || []) {
-        const accountKey = importedIndexes.accountKeyById.get(row.accountId);
-        if (accountKey) {
-          importedManualModelKeys.add(buildModelAvailabilityIdentityKey(accountKey, row.modelName));
-        }
-        await tx.insert(schema.modelAvailability).values({
-          accountId: row.accountId,
-          modelName: row.modelName,
-          available: true,
-          isManual: true,
-          latencyMs: null,
-          checkedAt,
-        }).run();
-      }
-    }
-
-    for (const row of runtimeState.nonManualAvailability) {
-      if (!row.accountKey) continue;
-      const accountId = importedIndexes.accountIdByKey.get(row.accountKey);
-      if (!accountId) continue;
-      const modelKey = buildModelAvailabilityIdentityKey(row.accountKey, row.modelName);
-      if (importedManualModelKeys.has(modelKey)) continue;
-
       await tx.insert(schema.modelAvailability).values({
-        accountId,
+        accountId: row.accountId,
         modelName: row.modelName,
-        available: row.available,
-        isManual: false,
-        latencyMs: row.latencyMs ?? null,
-        checkedAt: row.checkedAt,
+        available: true,
+        isManual: true,
+        latencyMs: null,
+        checkedAt,
       }).run();
     }
+  }
 
-    for (const row of runtimeState.tokenAvailability) {
-      if (!row.tokenKey) continue;
-      const tokenId = importedIndexes.tokenIdByKey.get(row.tokenKey);
-      if (!tokenId) continue;
+  for (const row of runtimeState.nonManualAvailability) {
+    if (!row.accountKey) continue;
+    const accountId = importedIndexes.accountIdByKey.get(row.accountKey);
+    if (!accountId) continue;
+    const modelKey = buildModelAvailabilityIdentityKey(row.accountKey, row.modelName);
+    if (importedManualModelKeys.has(modelKey)) continue;
 
-      await tx.insert(schema.tokenModelAvailability).values({
-        tokenId,
-        modelName: row.modelName,
-        available: row.available,
-        latencyMs: row.latencyMs ?? null,
-        checkedAt: row.checkedAt,
+    await tx.insert(schema.modelAvailability).values({
+      accountId,
+      modelName: row.modelName,
+      available: row.available,
+      isManual: false,
+      latencyMs: row.latencyMs ?? null,
+      checkedAt: row.checkedAt,
+    }).run();
+  }
+
+  for (const row of runtimeState.tokenAvailability) {
+    if (!row.tokenKey) continue;
+    const tokenId = importedIndexes.tokenIdByKey.get(row.tokenKey);
+    if (!tokenId) continue;
+
+    await tx.insert(schema.tokenModelAvailability).values({
+      tokenId,
+      modelName: row.modelName,
+      available: row.available,
+      latencyMs: row.latencyMs ?? null,
+      checkedAt: row.checkedAt,
+    }).run();
+  }
+
+  for (const row of runtimeState.siteAnnouncements) {
+    if (!row.siteKey) continue;
+    const siteId = importedIndexes.siteIdByKey.get(row.siteKey);
+    if (!siteId) continue;
+
+    await tx.insert(schema.siteAnnouncements).values({
+      siteId,
+      platform: row.platform,
+      sourceKey: row.sourceKey,
+      title: row.title,
+      content: row.content,
+      level: row.level,
+      sourceUrl: row.sourceUrl ?? null,
+      startsAt: row.startsAt ?? null,
+      endsAt: row.endsAt ?? null,
+      upstreamCreatedAt: row.upstreamCreatedAt ?? null,
+      upstreamUpdatedAt: row.upstreamUpdatedAt ?? null,
+      firstSeenAt: row.firstSeenAt ?? null,
+      lastSeenAt: row.lastSeenAt ?? null,
+      readAt: row.readAt ?? null,
+      dismissedAt: row.dismissedAt ?? null,
+      rawPayload: row.rawPayload ?? null,
+    }).run();
+  }
+
+  const downstreamApiKeyIdByKey = shouldReplaceDownstreamApiKeys
+    ? new Map<string, number>()
+    : new Map(runtimeState.downstreamApiKeyIdByKey);
+  if (shouldReplaceDownstreamApiKeys) {
+    for (const row of section.downstreamApiKeys || []) {
+      const normalizedKey = asString(row.key);
+      if (!normalizedKey) continue;
+      const runtimeDownstream = runtimeState.downstreamApiKeyRuntimeByKey.get(normalizedKey);
+      const insertedKey = await tx.insert(schema.downstreamApiKeys).values({
+        name: row.name,
+        key: normalizedKey,
+        description: row.description ?? null,
+        groupName: row.groupName ?? null,
+        tags: row.tags ?? null,
+        enabled: row.enabled ?? true,
+        expiresAt: row.expiresAt ?? null,
+        maxCost: row.maxCost ?? null,
+        usedCost: runtimeDownstream?.usedCost ?? row.usedCost ?? 0,
+        maxRequests: row.maxRequests ?? null,
+        usedRequests: runtimeDownstream?.usedRequests ?? row.usedRequests ?? 0,
+        supportedModels: row.supportedModels ?? null,
+        allowedRouteIds: row.allowedRouteIds ?? null,
+        siteWeightMultipliers: row.siteWeightMultipliers ?? null,
+        excludedSiteIds: row.excludedSiteIds ?? null,
+        excludedCredentialRefs: row.excludedCredentialRefs ?? null,
+        lastUsedAt: runtimeDownstream?.lastUsedAt ?? row.lastUsedAt ?? null,
       }).run();
+      const downstreamApiKeyId = requireInsertedRowId(
+        insertedKey,
+        `failed to import downstream api key: ${maskSecret(normalizedKey)}`,
+      );
+      downstreamApiKeyIdByKey.set(normalizedKey, downstreamApiKeyId);
     }
+  }
 
-    for (const row of runtimeState.siteAnnouncements) {
-      if (!row.siteKey) continue;
-      const siteId = importedIndexes.siteIdByKey.get(row.siteKey);
-      if (!siteId) continue;
+  for (const row of runtimeState.proxyLogs) {
+    const accountId = row.accountKey ? (importedIndexes.accountIdByKey.get(row.accountKey) ?? null) : null;
+    const routeId = row.routeKey ? (importedIndexes.routeIdByKey.get(row.routeKey) ?? null) : null;
+    const channelId = row.channelKey ? (importedIndexes.channelIdByKey.get(row.channelKey) ?? null) : null;
+    const downstreamApiKeyId = row.downstreamApiKeyKey
+      ? (downstreamApiKeyIdByKey.get(row.downstreamApiKeyKey) ?? null)
+      : null;
 
-      await tx.insert(schema.siteAnnouncements).values({
-        siteId,
-        platform: row.platform,
-        sourceKey: row.sourceKey,
-        title: row.title,
-        content: row.content,
-        level: row.level,
-        sourceUrl: row.sourceUrl ?? null,
-        startsAt: row.startsAt ?? null,
-        endsAt: row.endsAt ?? null,
-        upstreamCreatedAt: row.upstreamCreatedAt ?? null,
-        upstreamUpdatedAt: row.upstreamUpdatedAt ?? null,
-        firstSeenAt: row.firstSeenAt ?? null,
-        lastSeenAt: row.lastSeenAt ?? null,
-        readAt: row.readAt ?? null,
-        dismissedAt: row.dismissedAt ?? null,
-        rawPayload: row.rawPayload ?? null,
-      }).run();
-    }
+    await tx.insert(schema.proxyLogs).values({
+      id: row.id,
+      routeId,
+      channelId,
+      accountId,
+      downstreamApiKeyId,
+      modelRequested: row.modelRequested ?? null,
+      modelActual: row.modelActual ?? null,
+      status: row.status ?? null,
+      httpStatus: row.httpStatus ?? null,
+      latencyMs: row.latencyMs ?? null,
+      promptTokens: row.promptTokens ?? null,
+      completionTokens: row.completionTokens ?? null,
+      totalTokens: row.totalTokens ?? null,
+      estimatedCost: row.estimatedCost ?? null,
+      billingDetails: row.billingDetails ?? null,
+      clientFamily: row.clientFamily ?? null,
+      clientAppId: row.clientAppId ?? null,
+      clientAppName: row.clientAppName ?? null,
+      clientConfidence: row.clientConfidence ?? null,
+      errorMessage: row.errorMessage ?? null,
+      retryCount: row.retryCount ?? 0,
+      createdAt: row.createdAt,
+    }).run();
+  }
 
-    const downstreamApiKeyIdByKey = shouldReplaceDownstreamApiKeys
-      ? new Map<string, number>()
-      : new Map(runtimeState.downstreamApiKeyIdByKey);
-    if (shouldReplaceDownstreamApiKeys) {
-      for (const row of section.downstreamApiKeys || []) {
-        const normalizedKey = asString(row.key);
-        if (!normalizedKey) continue;
-        const runtimeDownstream = runtimeState.downstreamApiKeyRuntimeByKey.get(normalizedKey);
-        const insertedKey = await tx.insert(schema.downstreamApiKeys).values({
-          name: row.name,
-          key: normalizedKey,
-          description: row.description ?? null,
-          groupName: row.groupName ?? null,
-          tags: row.tags ?? null,
-          enabled: row.enabled ?? true,
-          expiresAt: row.expiresAt ?? null,
-          maxCost: row.maxCost ?? null,
-          usedCost: runtimeDownstream?.usedCost ?? row.usedCost ?? 0,
-          maxRequests: row.maxRequests ?? null,
-          usedRequests: runtimeDownstream?.usedRequests ?? row.usedRequests ?? 0,
-          supportedModels: row.supportedModels ?? null,
-          allowedRouteIds: row.allowedRouteIds ?? null,
-          siteWeightMultipliers: row.siteWeightMultipliers ?? null,
-          excludedSiteIds: row.excludedSiteIds ?? null,
-          excludedCredentialRefs: row.excludedCredentialRefs ?? null,
-          lastUsedAt: runtimeDownstream?.lastUsedAt ?? row.lastUsedAt ?? null,
-        }).run();
-        const downstreamApiKeyId = requireInsertedRowId(
-          insertedKey,
-          `failed to import downstream api key: ${maskSecret(normalizedKey)}`,
-        );
-        downstreamApiKeyIdByKey.set(normalizedKey, downstreamApiKeyId);
-      }
-    }
+  for (const row of runtimeState.checkinLogs) {
+    const accountId = row.accountKey ? importedIndexes.accountIdByKey.get(row.accountKey) : undefined;
+    if (!accountId) continue;
 
-    for (const row of runtimeState.proxyLogs) {
-      const accountId = row.accountKey ? (importedIndexes.accountIdByKey.get(row.accountKey) ?? null) : null;
-      const routeId = row.routeKey ? (importedIndexes.routeIdByKey.get(row.routeKey) ?? null) : null;
-      const channelId = row.channelKey ? (importedIndexes.channelIdByKey.get(row.channelKey) ?? null) : null;
-      const downstreamApiKeyId = row.downstreamApiKeyKey
-        ? (downstreamApiKeyIdByKey.get(row.downstreamApiKeyKey) ?? null)
-        : null;
-
-      await tx.insert(schema.proxyLogs).values({
-        id: row.id,
-        routeId,
-        channelId,
-        accountId,
-        downstreamApiKeyId,
-        modelRequested: row.modelRequested ?? null,
-        modelActual: row.modelActual ?? null,
-        status: row.status ?? null,
-        httpStatus: row.httpStatus ?? null,
-        latencyMs: row.latencyMs ?? null,
-        promptTokens: row.promptTokens ?? null,
-        completionTokens: row.completionTokens ?? null,
-        totalTokens: row.totalTokens ?? null,
-        estimatedCost: row.estimatedCost ?? null,
-        billingDetails: row.billingDetails ?? null,
-        clientFamily: row.clientFamily ?? null,
-        clientAppId: row.clientAppId ?? null,
-        clientAppName: row.clientAppName ?? null,
-        clientConfidence: row.clientConfidence ?? null,
-        errorMessage: row.errorMessage ?? null,
-        retryCount: row.retryCount ?? 0,
-        createdAt: row.createdAt,
-      }).run();
-    }
-
-    for (const row of runtimeState.checkinLogs) {
-      const accountId = row.accountKey ? importedIndexes.accountIdByKey.get(row.accountKey) : undefined;
-      if (!accountId) continue;
-
-      await tx.insert(schema.checkinLogs).values({
-        id: row.id,
-        accountId,
-        status: row.status,
-        message: row.message ?? null,
-        reward: row.reward ?? null,
-        createdAt: row.createdAt,
-      }).run();
-    }
-  });
+    await tx.insert(schema.checkinLogs).values({
+      id: row.id,
+      accountId,
+      status: row.status,
+      message: row.message ?? null,
+      reward: row.reward ?? null,
+      createdAt: row.createdAt,
+    }).run();
+  }
 }
 
-async function importPreferencesSection(section: PreferencesBackupSection): Promise<Array<{ key: string; value: unknown }>> {
+async function importPreferencesSection(tx: typeof db, section: PreferencesBackupSection): Promise<Array<{ key: string; value: unknown }>> {
   const applied: Array<{ key: string; value: unknown }> = [];
 
-  await db.transaction(async (tx) => {
-    for (const row of section.settings) {
-      if (!isSettingValueAcceptable(row.key, row.value)) continue;
+  for (const row of section.settings) {
+    if (!isSettingValueAcceptable(row.key, row.value)) continue;
 
-      await upsertSetting(row.key, row.value, tx);
-      applied.push({ key: row.key, value: row.value });
-    }
-  });
+    await upsertSetting(row.key, row.value, tx);
+    applied.push({ key: row.key, value: row.value });
+  }
 
   return applied;
 }
@@ -1843,44 +1841,26 @@ export async function importBackup(data: RawBackupData): Promise<BackupImportRes
     throw new Error('导入数据格式错误：缺少 timestamp');
   }
 
-  const accountsSection = detectAccountsSection(data);
-  const preferencesSection = detectPreferencesSection(data);
-  const importMetadata = detectImportMetadata(data);
+  const sectionError = nativeBackupSectionError(data);
+  if (sectionError) throw new Error(sectionError);
 
-  const type = typeof data.type === 'string' ? data.type : '';
-  const accountsRequested = type === 'accounts' || !!accountsSection;
-  const preferencesRequested = type === 'preferences' || !!preferencesSection;
-
-  if (!accountsRequested && !preferencesRequested) {
+  const accountsSection = data.type === 'preferences' ? null : detectAccountsSection(data);
+  const preferencesSection = data.type === 'accounts' ? null : detectPreferencesSection(data);
+  if (data.type === 'accounts' && !accountsSection) throw new Error('导入数据格式错误：账号数据结构不正确');
+  if (data.type === 'preferences' && !preferencesSection) throw new Error('导入数据格式错误：设置数据结构不正确');
+  if (!accountsSection && !preferencesSection) {
     throw new Error('导入数据中没有可识别的账号或设置数据');
   }
 
-  let accountsImported = false;
-  let preferencesImported = false;
-  let appliedSettings: Array<{ key: string; value: unknown }> = [];
-
-  if (accountsRequested) {
-    if (!accountsSection) {
-      throw new Error('导入数据格式错误：账号数据结构不正确');
-    }
-    await importAccountsSection(accountsSection);
-    accountsImported = true;
-  }
-
-  if (preferencesRequested) {
-    if (!preferencesSection) {
-      throw new Error('导入数据格式错误：设置数据结构不正确');
-    }
-    appliedSettings = await importPreferencesSection(preferencesSection);
-    preferencesImported = true;
-  }
+  const importMetadata = detectImportMetadata(data);
+  const appliedSettings = await db.transaction(async (tx) => {
+    if (accountsSection) await importAccountsSection(tx, accountsSection);
+    return preferencesSection ? importPreferencesSection(tx, preferencesSection) : [];
+  });
 
   return {
-    allImported: (!accountsRequested || accountsImported) && (!preferencesRequested || preferencesImported),
-    sections: {
-      accounts: accountsImported,
-      preferences: preferencesImported,
-    },
+    allImported: true,
+    sections: { accounts: !!accountsSection, preferences: !!preferencesSection },
     appliedSettings,
     summary: importMetadata.summary,
     warnings: importMetadata.warnings,

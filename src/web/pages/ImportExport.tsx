@@ -5,6 +5,7 @@ import RefreshButton from '../components/RefreshButton.js';
 import { useToast } from '../components/Toast.js';
 import { useConfirm } from '../components/ConfirmDialog.js';
 import { tr } from '../i18n.js';
+import { nativeBackupSectionError } from '../../shared/backupFormat.js';
 
 type BackupType = 'all' | 'accounts' | 'preferences';
 
@@ -155,6 +156,7 @@ function parseImportSummary(raw: string): ParsedSummary | null {
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       return invalidSummary();
     }
+    if (nativeBackupSectionError(data)) return invalidSummary();
 
     const accountsSection = (data.accounts && typeof data.accounts === 'object' && !Array.isArray(data.accounts))
       ? data.accounts

@@ -164,9 +164,4 @@ describe('accountMutationWorkflow', () => {
       mapFailure: (accountId, errorMessage) => ({ accountId, errorMessage }),
     })).rejects.toThrow('batchSize must be a positive integer');
   });
-
-  it('exposes a disabled best-effort route rebuild helper for controller callers', async () => {
-    const { rebuildRoutesBestEffort } = await import('./accountMutationWorkflow.js');
-    await expect(rebuildRoutesBestEffort()).resolves.toBe(false);
-  });
 });

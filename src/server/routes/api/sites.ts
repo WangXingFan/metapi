@@ -5,7 +5,6 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { detectSite } from '../../services/siteDetector.js';
 import { invalidateSiteProxyCache, parseSiteProxyUrlInput } from '../../services/siteProxy.js';
 import { formatUtcSqlDateTime } from '../../services/localTimeService.js';
-import { invalidateTokenRouterCache } from '../../services/tokenRouter.js';
 import { parseSiteCustomHeadersInput } from '../../services/siteCustomHeaders.js';
 import { getSub2ApiSubscriptionFromExtraConfig } from '../../services/accountExtraConfig.js';
 import {
@@ -370,11 +369,6 @@ function aggregateSiteSubscription(
 }
 
 export async function sitesRoutes(app: FastifyInstance) {
-  function invalidateSiteCaches() {
-    invalidateSiteProxyCache();
-    invalidateTokenRouterCache();
-  }
-
   async function applySiteStatusSideEffects(
     siteId: number,
     existingSiteName: string,
@@ -590,7 +584,7 @@ export async function sitesRoutes(app: FastifyInstance) {
     if (!result) {
       return reply.code(500).send({ error: 'Create site failed' });
     }
-    invalidateSiteCaches();
+    invalidateSiteProxyCache();
     return {
       ...result,
       ...(responseInitializationPresetId ? { initializationPresetId: responseInitializationPresetId } : {}),
@@ -716,7 +710,7 @@ export async function sitesRoutes(app: FastifyInstance) {
       await applySiteStatusSideEffects(id, existingSite.name, normalizedStatus);
     }
 
-    invalidateSiteCaches();
+    invalidateSiteProxyCache();
 
     return await loadSiteWithApiEndpoints(id);
   });
@@ -725,7 +719,7 @@ export async function sitesRoutes(app: FastifyInstance) {
   app.delete<{ Params: { id: string } }>('/api/sites/:id', async (request) => {
     const id = parseInt(request.params.id);
     await db.delete(schema.sites).where(eq(schema.sites.id, id)).run();
-    invalidateSiteCaches();
+    invalidateSiteProxyCache();
     return { success: true };
   });
 
@@ -781,7 +775,7 @@ export async function sitesRoutes(app: FastifyInstance) {
       }
     }
 
-    invalidateSiteCaches();
+    invalidateSiteProxyCache();
     return {
       success: true,
       successIds,
@@ -841,7 +835,7 @@ export async function sitesRoutes(app: FastifyInstance) {
       ).run();
     }
 
-    invalidateSiteCaches();
+    invalidateSiteProxyCache();
     return { siteId: id, models: uniqueModels };
   });
 

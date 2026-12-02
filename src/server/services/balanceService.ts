@@ -1,4 +1,5 @@
 import { db, schema } from '../db/index.js';
+import { patchAccountExtraConfig } from '../db/accountExtraConfigPatch.js';
 import { getAdapter } from './platforms/index.js';
 import { eq } from 'drizzle-orm';
 import { appendSessionTokenRebindHint, isTokenExpiredError } from './alertRules.js';
@@ -8,13 +9,12 @@ import {
   getAutoReloginConfig,
   getCredentialModeFromExtraConfig,
   getSub2ApiAuthFromExtraConfig,
-  mergeAccountExtraConfig,
   resolveProxyUrlFromExtraConfig,
   resolvePlatformUserId,
 } from './accountExtraConfig.js';
 import { decryptAccountPassword } from './accountCredentialService.js';
 import { extractRuntimeHealth, setAccountRuntimeHealth } from './accountHealthService.js';
-import { updateTodayIncomeSnapshot } from './todayIncomeRewardService.js';
+import { buildTodayIncomeSnapshot } from './todayIncomeRewardService.js';
 import type { BalanceInfo } from './platforms/base.js';
 import { withAccountProxyOverride, withSiteProxyRequestInit, withSiteRecordProxyRequestInit } from './siteProxy.js';
 import {
@@ -380,17 +380,15 @@ export async function refreshBalance(accountId: number) {
     } catch {}
   }
 
-  let nextExtraConfig = activeExtraConfig;
-  if (typeof balanceInfo.todayIncome === 'number' && Number.isFinite(balanceInfo.todayIncome)) {
-    nextExtraConfig = updateTodayIncomeSnapshot(nextExtraConfig, balanceInfo.todayIncome);
+  const fields: Record<string, unknown> = {};
+  if (typeof balanceInfo.todayIncome === 'number' && Number.isFinite(balanceInfo.todayIncome) && balanceInfo.todayIncome >= 0) {
+    fields.todayIncomeSnapshot = buildTodayIncomeSnapshot(activeExtraConfig, balanceInfo.todayIncome);
   }
   if (balanceInfo.subscriptionSummary && isSub2ApiPlatform(site.platform)) {
-    nextExtraConfig = mergeAccountExtraConfig(nextExtraConfig, {
-      sub2apiSubscription: buildStoredSub2ApiSubscriptionSummary(balanceInfo.subscriptionSummary),
-    });
+    fields.sub2apiSubscription = buildStoredSub2ApiSubscriptionSummary(balanceInfo.subscriptionSummary);
   }
 
-  const existingRuntimeHealth = extractRuntimeHealth(nextExtraConfig);
+  const existingRuntimeHealth = extractRuntimeHealth(activeExtraConfig);
   const keepUnsupportedCheckinDegraded = isUnsupportedCheckinRuntimeHealth(existingRuntimeHealth);
 
   const updates: Record<string, unknown> = {
@@ -401,8 +399,8 @@ export async function refreshBalance(accountId: number) {
     lastBalanceRefresh: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  if (nextExtraConfig !== account.extraConfig) {
-    updates.extraConfig = nextExtraConfig;
+  if (Object.keys(fields).length) {
+    updates.extraConfig = patchAccountExtraConfig(fields);
   }
 
   await db.update(schema.accounts)

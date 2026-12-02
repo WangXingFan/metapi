@@ -330,6 +330,10 @@ export function isSpreadCheckinActive(now = new Date()) {
   return spreadStoppedDayKey !== dayKey && spreadActiveDayKey === dayKey && (spreadCheckinRunning || spreadCheckinTimer !== null);
 }
 
+export function isSpreadCheckinStoppedToday(now = new Date()) {
+  return spreadStoppedDayKey === formatLocalDate(now);
+}
+
 export function stopSpreadCheckinToday(now = new Date()) {
   const dayKey = formatLocalDate(now);
   spreadStoppedDayKey = dayKey;
@@ -396,6 +400,7 @@ export async function getSpreadCheckinStatus(now = new Date()) {
 
   return {
     mode: config.checkinScheduleMode as CheckinScheduleMode,
+    stoppedToday: isSpreadCheckinStoppedToday(now),
     active,
     running: spreadCheckinRunning,
     waiting: active && !spreadCheckinRunning && spreadCheckinTimer !== null,
@@ -414,6 +419,7 @@ export async function getSpreadCheckinStatus(now = new Date()) {
 }
 
 export async function startSpreadCheckinNow(now = new Date()) {
+  if (isSpreadCheckinStoppedToday(now)) return { started: false, reused: false, stoppedToday: true };
   if (isSpreadCheckinActive(now)) {
     return { started: false, reused: true };
   }

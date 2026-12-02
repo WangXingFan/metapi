@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import AccountCredentialsDialog from "./lite/AccountCredentialsDialog.js";
@@ -39,6 +39,7 @@ type AccountItem = {
   checkinEnabled?: boolean;
   balance?: number | null;
   last24hSpend?: number | null;
+  usageRefreshIncomplete?: boolean;
   canReadUsageLogs?: boolean;
   todayReward?: number | null;
   createdAt?: string | null;
@@ -206,11 +207,11 @@ function formatSpentBalanceDelta(value: unknown): string | null {
 
 function BalanceDisplay({ account }: { account: AccountItem }) {
   const rewardText = formatSignedBalanceDelta(account.todayReward);
-  const spendText = formatSpentBalanceDelta(account.last24hSpend);
+  const spendText = account.last24hSpend === 0 ? "0.00" : formatSpentBalanceDelta(account.last24hSpend);
   return (
     <span style={{ display: "inline-flex", flexDirection: "column", gap: 2 }}>
       <span style={monoTextStyle}>{formatAccountBalance(account.balance)}</span>
-      {rewardText || spendText ? (
+      {rewardText || spendText || account.usageRefreshIncomplete ? (
         <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
           {rewardText ? (
             <span
@@ -235,9 +236,10 @@ function BalanceDisplay({ account }: { account: AccountItem }) {
               }}
               title="近24小时消耗的余额"
             >
-              近24h {spendText}
+              {account.usageRefreshIncomplete ? "上次统计" : "近24h"} {spendText}
             </span>
           ) : null}
+          {account.usageRefreshIncomplete ? <span>用量更新未完成</span> : null}
         </span>
       ) : null}
     </span>
@@ -258,6 +260,7 @@ const ACCOUNT_COLUMNS: ColumnOption<AccountColumnKey>[] = [
 ];
 
 export default function LiteAccounts() {
+  const loadSequence = useRef(0);
   const toast = useToast();
   const confirm = useConfirm();
   const navigate = useNavigate();
@@ -300,40 +303,49 @@ export default function LiteAccounts() {
   const preferredCreateMode: CreateMode =
     requestedSegment === "apikey" ? "credential" : "login";
 
-  const hydrateUsageSummaries = async (items: AccountItem[]) => {
-    const targets = items.filter(canReadAccountUsageLogs);
-    await Promise.all(targets.map(async (account) => {
-      try {
-        const usage = await api.getAccountUsage24h(account.id);
-        const spend = usage?.spend;
-        if (!usage?.supported || typeof spend !== "number") return;
-        setAccounts((current) => current.map((item) => (
-          item.id === account.id ? { ...item, last24hSpend: spend } : item
-        )));
-      } catch {}
-    }));
+  const hydrateUsageSummaries = async (items: AccountItem[], sequence: number) => {
+    const missing = items.filter((account) => canReadAccountUsageLogs(account) && account.last24hSpend == null);
+    const batchSize = 4;
+    for (let i = 0; i < missing.length && sequence === loadSequence.current; i += batchSize) {
+      const batch = missing.slice(i, i + batchSize);
+      const results = await Promise.all(batch.map(async ({ id }) => {
+        const usage = await api.getAccountUsage24h(id).catch(() => null);
+        return [id, usage] as const;
+      }));
+      if (sequence !== loadSequence.current) return;
+      const usageById = new Map(results);
+      setAccounts((current) => current.map((item) => {
+        if (!usageById.has(item.id) || item.last24hSpend != null) return item;
+        const usage = usageById.get(item.id);
+        if (usage?.supported === false) return item;
+        return { ...item, last24hSpend: usage?.spend, usageRefreshIncomplete: !usage || !!usage.reason };
+      }));
+    }
   };
 
   const load = async () => {
+    const sequence = ++loadSequence.current;
     setLoading(true);
     try {
       const snapshot = await api.getAccountsSnapshot();
+      if (sequence !== loadSequence.current) return;
       const nextSites = Array.isArray(snapshot?.sites) ? snapshot.sites : [];
       const nextAccounts = filterOutOauthAccounts(
         Array.isArray(snapshot?.accounts) ? snapshot.accounts : [],
       );
       setSites(nextSites);
       setAccounts(nextAccounts);
-      void hydrateUsageSummaries(nextAccounts);
+      void hydrateUsageSummaries(nextAccounts, sequence);
     } catch (error: any) {
       toast.error(error?.message || "加载账户失败");
     } finally {
-      setLoading(false);
+      if (sequence === loadSequence.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     void load();
+    return () => { loadSequence.current += 1; };
   }, []);
 
   useEffect(() => {
@@ -612,6 +624,7 @@ export default function LiteAccounts() {
                   usage?.supported && typeof usage.spend === "number"
                     ? usage.spend
                     : item.last24hSpend,
+                usageRefreshIncomplete: canReadAccountUsageLogs(account) && (!usage || !!usage.reason),
                 updatedAt: new Date().toISOString(),
               }
             : item,

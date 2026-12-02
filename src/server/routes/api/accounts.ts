@@ -5,10 +5,7 @@ import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { refreshBalance } from "../../services/balanceService.js";
 import { getAdapter } from "../../services/platforms/index.js";
 import { getAccountUsage24h } from "../../services/upstreamUsageLogService.js";
-import {
-  convergeAccountMutation,
-  rebuildRoutesBestEffort,
-} from "../../services/accountMutationWorkflow.js";
+import { convergeAccountMutation } from "../../services/accountMutationWorkflow.js";
 import {
   getCredentialModeFromExtraConfig,
   getProxyUrlFromExtraConfig,
@@ -1560,7 +1557,6 @@ export async function accountsRoutes(app: FastifyInstance) {
     async (request) => {
       const id = parseInt(request.params.id);
       await db.delete(schema.accounts).where(eq(schema.accounts.id, id)).run();
-      await rebuildRoutesBestEffort();
       return { success: true };
     },
   );
@@ -1582,7 +1578,6 @@ export async function accountsRoutes(app: FastifyInstance) {
 
     const successIds: number[] = [];
     const failedItems: Array<{ id: number; message: string }> = [];
-    let shouldRebuildRoutes = false;
 
     for (const id of ids) {
       try {
@@ -1614,7 +1609,6 @@ export async function accountsRoutes(app: FastifyInstance) {
             .delete(schema.accounts)
             .where(eq(schema.accounts.id, id))
             .run();
-          shouldRebuildRoutes = true;
         } else {
           const nextStatus = action === "enable" ? "active" : "disabled";
           await db
@@ -1631,10 +1625,6 @@ export async function accountsRoutes(app: FastifyInstance) {
           message: error?.message || "Batch operation failed",
         });
       }
-    }
-
-    if (shouldRebuildRoutes) {
-      await rebuildRoutesBestEffort();
     }
 
     return {
@@ -1901,7 +1891,6 @@ export async function accountsRoutes(app: FastifyInstance) {
             }
           }
         });
-        await rebuildRoutesBestEffort();
 
         return { success: true };
       } catch (err: any) {

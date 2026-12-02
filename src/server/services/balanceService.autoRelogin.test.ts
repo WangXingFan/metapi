@@ -15,6 +15,10 @@ const setAccountRuntimeHealthMock = vi.fn();
 const extractRuntimeHealthMock = vi.fn();
 const undiciFetchMock = vi.fn();
 
+vi.mock('../db/accountExtraConfigPatch.js', () => ({
+  patchAccountExtraConfig: (fields: Record<string, unknown>) => fields,
+}));
+
 vi.mock('../db/index.js', () => {
   const selectChain = {
     all: () => selectAllMock(),
@@ -271,15 +275,9 @@ describe('balanceService auto relogin', () => {
     expect(adapterMock.getBalance).toHaveBeenCalledTimes(1);
     expect(adapterMock.getBalance.mock.calls[0]?.[1]).toBe('new-access-token');
     expect(updateSetMock.mock.calls.some((call) => call[0]?.accessToken === 'new-access-token')).toBe(true);
-    const updateWithSub2ApiAuth = updateSetMock.mock.calls
-      .map((call) => call[0] as Record<string, unknown>)
-      .find((payload) => typeof payload.extraConfig === 'string' && String(payload.extraConfig).includes('refresh-token-2'));
-    expect(updateWithSub2ApiAuth).toBeDefined();
-    const parsedExtra = JSON.parse(String(updateWithSub2ApiAuth?.extraConfig)) as {
-      sub2apiAuth?: { refreshToken?: string; tokenExpiresAt?: number };
-    };
-    expect(parsedExtra.sub2apiAuth?.refreshToken).toBe('refresh-token-2');
-    expect(typeof parsedExtra.sub2apiAuth?.tokenExpiresAt).toBe('number');
+    expect(updateSetMock).toHaveBeenCalledWith(expect.objectContaining({
+      extraConfig: { sub2apiAuth: { refreshToken: 'refresh-token-2', tokenExpiresAt: expect.any(Number) } },
+    }));
   });
 
   it('retries once via sub2api managed refresh token when balance returns 401', async () => {
@@ -506,12 +504,9 @@ describe('balanceService auto relogin', () => {
     const result = await refreshBalance(4);
 
     expect(result).toEqual({ balance: 12, used: 1, quota: 13, todayIncome: 2.08365 });
-    const updateWithSnapshot = updateSetMock.mock.calls
-      .map((call) => call[0] as Record<string, unknown>)
-      .find((payload) => typeof payload.extraConfig === 'string');
-    expect(updateWithSnapshot).toBeDefined();
-    const parsedExtra = JSON.parse(String(updateWithSnapshot?.extraConfig));
-    expect(parsedExtra.todayIncomeSnapshot?.latest).toBeCloseTo(2.08365, 6);
+    expect(updateSetMock).toHaveBeenCalledWith(expect.objectContaining({
+      extraConfig: { todayIncomeSnapshot: expect.objectContaining({ latest: expect.closeTo(2.08365, 6) }) },
+    }));
   });
 
   it('does not send low balance reminder notification when balance is below threshold', async () => {
