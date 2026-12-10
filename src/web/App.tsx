@@ -245,7 +245,7 @@ function AppShell() {
           <img src="/logo.png" alt="Metapi" style={{ width: 30, height: 30, borderRadius: 8 }} />
           <span className="topbar-logo-text">Metapi Lite</span>
         </div>
-        <nav className="topbar-nav">
+        <nav className="topbar-nav" aria-label={t("主导航")}>
           {navItems.map((item) => (
             <NavLink key={item.to} to={item.to} end className={({ isActive }) => `topbar-nav-item ${isActive ? "active" : ""}`}>
               <span className="topbar-nav-icon" aria-hidden="true">{item.icon}</span>
