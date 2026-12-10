@@ -81,10 +81,94 @@ describe('Sub2ApiAdapter', () => {
     expect(await adapter.detect(baseUrl)).toBe(false);
   });
 
-  it('returns unsupported for checkin', async () => {
-    const result = await adapter.checkin('http://localhost', 'token');
-    expect(result.success).toBe(false);
-    expect(result.message).toContain('not supported');
+  it('logs in with email and retains the refresh token expiry', async () => {
+    await startServer((req, res) => {
+      if (req.url === '/api/v1/auth/login' && req.method === 'POST') {
+        let rawBody = '';
+        req.on('data', (chunk) => { rawBody += chunk; });
+        req.on('end', () => {
+          expect(JSON.parse(rawBody)).toEqual({ email: 'user@example.com', password: 'secret' });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            code: 0,
+            message: 'success',
+            data: {
+              access_token: 'access-token',
+              refresh_token: 'refresh-token',
+              expires_in: 3600,
+            },
+          }));
+        });
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    const result = await adapter.login(baseUrl, 'user@example.com', 'secret');
+    expect(result).toMatchObject({
+      success: true,
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      username: 'user@example.com',
+    });
+    expect(result.tokenExpiresAt).toBeGreaterThan(Date.now());
+  });
+
+  it('checks existing status before claiming the Sub2API check-in', async () => {
+    const methods: string[] = [];
+    await startServer((req, res) => {
+      if (req.url === '/api/v1/redeem/checkin') {
+        methods.push(req.method || '');
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          code: 0,
+          message: 'success',
+          data: { checked_in: true, reward: 20, date: '2026-12-10' },
+        }));
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    await expect(adapter.checkin(baseUrl, 'session-token')).resolves.toEqual({
+      success: true,
+      message: '今天已经签到',
+    });
+    expect(methods).toEqual(['GET']);
+  });
+
+  it('claims check-in and returns its reward when not already checked in', async () => {
+    const methods: string[] = [];
+    await startServer((req, res) => {
+      if (req.url === '/api/v1/redeem/checkin') {
+        methods.push(req.method || '');
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          code: 0,
+          message: 'success',
+          data: req.method === 'GET'
+            ? { checked_in: false, reward: 0, date: '2026-12-10' }
+            : { checked_in: true, reward: 20, date: '2026-12-10' },
+        }));
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    await expect(adapter.checkin(baseUrl, 'session-token')).resolves.toEqual({
+      success: true,
+      message: '签到成功，获得 20 点',
+      reward: '20 点',
+    });
+    expect(methods).toEqual(['GET', 'POST']);
+  });
+
+  it('reports missing Sub2API check-in endpoint as unsupported', async () => {
+    await startServer((_req, res) => res.writeHead(404).end());
+    await expect(adapter.checkin(baseUrl, 'session-token')).resolves.toEqual({
+      success: false,
+      message: 'checkin endpoint not found',
+    });
   });
 
   it('fetches balance from /api/v1/auth/me', async () => {
@@ -467,7 +551,7 @@ describe('Sub2ApiAdapter', () => {
     await expect(adapter.getBalance(baseUrl, 'expired-token')).rejects.toThrow();
   });
 
-  it('login returns unsupported', async () => {
+  it('reports login transport failures', async () => {
     const result = await adapter.login('http://localhost', 'user', 'pass');
     expect(result.success).toBe(false);
   });

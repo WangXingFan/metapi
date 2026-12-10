@@ -21,7 +21,6 @@ function normalizeBaseUrl(baseUrl: string): string {
  * Sub2API adapter.
  *
  * Sub2API uses JWT-based auth with endpoints under /api/v1/*.
- * It does NOT support: login or check-in.
  * Balance is derived from a USD amount returned by /api/v1/auth/me.
  */
 export class Sub2ApiAdapter extends BasePlatformAdapter {
@@ -683,13 +682,34 @@ export class Sub2ApiAdapter extends BasePlatformAdapter {
     return Math.round(Math.max(0, balanceUsd) * 500000);
   }
 
-  // --- Login: Not supported (JWT only) ---
-  override async login(
-    _baseUrl: string,
-    _username: string,
-    _password: string,
-  ): Promise<{ success: false; message: string }> {
-    return { success: false, message: 'Sub2API uses JWT authentication; login is not supported' };
+  // --- Login ---
+  override async login(baseUrl: string, username: string, password: string) {
+    const endpoint = '/api/v1/auth/login';
+    try {
+      const response = await this.fetchJson<any>(`${normalizeBaseUrl(baseUrl)}${endpoint}`, {
+        method: 'POST',
+        body: JSON.stringify({ email: username, password }),
+      });
+      const data = this.parseSub2ApiEnvelope<any>(response, endpoint);
+      const accessToken = typeof data.access_token === 'string' ? data.access_token.trim() : '';
+      const refreshToken = typeof data.refresh_token === 'string' ? data.refresh_token.trim() : '';
+      const expiresIn = typeof data.expires_in === 'number'
+        ? data.expires_in
+        : Number.parseInt(String(data.expires_in ?? ''), 10);
+
+      if (!accessToken) return { success: false, message: '登录响应缺少 access token' };
+      return {
+        success: true,
+        accessToken,
+        refreshToken: refreshToken || undefined,
+        tokenExpiresAt: Number.isFinite(expiresIn) && expiresIn > 0
+          ? Date.now() + Math.trunc(expiresIn) * 1000
+          : undefined,
+        username,
+      };
+    } catch (error: any) {
+      return { success: false, message: error?.message || '登录请求失败' };
+    }
   }
 
   // --- User Info ---
@@ -705,13 +725,46 @@ export class Sub2ApiAdapter extends BasePlatformAdapter {
     }
   }
 
-  // --- Check-in: Not supported ---
+  // --- Check-in ---
   async checkin(
-    _baseUrl: string,
-    _accessToken: string,
+    baseUrl: string,
+    accessToken: string,
     _platformUserId?: number,
   ): Promise<CheckinResult> {
-    return { success: false, message: 'Check-in is not supported by Sub2API' };
+    const endpoint = '/api/v1/redeem/checkin';
+    const url = `${normalizeBaseUrl(baseUrl)}${endpoint}`;
+    const headers = this.buildAuthHeader(accessToken);
+    try {
+      const current = this.parseSub2ApiEnvelope<any>(
+        await this.fetchJson<any>(url, { headers }),
+        endpoint,
+      );
+      if (current.checked_in === true || current.checkedIn === true) {
+        return { success: true, message: '今天已经签到' };
+      }
+      if (current.checked_in !== false && current.checkedIn !== false) {
+        return { success: false, message: `Invalid check-in status from ${endpoint}` };
+      }
+
+      const claimed = this.parseSub2ApiEnvelope<any>(
+        await this.fetchJson<any>(url, { method: 'POST', headers }),
+        endpoint,
+      );
+      const reward = this.parseNonNegativeNumber(claimed.reward);
+      return {
+        success: true,
+        message: reward !== undefined && reward > 0
+          ? `签到成功，获得 ${reward} 点`
+          : '签到成功',
+        reward: reward !== undefined && reward > 0 ? `${reward} 点` : undefined,
+      };
+    } catch (error: any) {
+      const message = typeof error?.message === 'string' ? error.message : String(error);
+      if (/HTTP 404|invalid url|not found/i.test(message)) {
+        return { success: false, message: 'checkin endpoint not found' };
+      }
+      return { success: false, message };
+    }
   }
 
   // --- Balance ---

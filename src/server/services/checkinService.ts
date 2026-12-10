@@ -10,6 +10,7 @@ import { parseCheckinRewardAmount } from './checkinRewardParser.js';
 import {
   getAutoReloginConfig,
   getPlatformUserIdFromExtraConfig,
+  getSub2ApiAuthFromExtraConfig,
   guessPlatformUserIdFromUsername,
   resolveProxyUrlFromExtraConfig,
   resolvePlatformUserId,
@@ -19,6 +20,11 @@ import { setAccountRuntimeHealth } from './accountHealthService.js';
 import { formatUtcSqlDateTime } from './localTimeService.js';
 import { withAccountProxyOverride } from './siteProxy.js';
 import { formatAccountOperationError } from './accountVerificationService.js';
+import {
+  isManagedSub2ApiTokenDue,
+  isSub2ApiPlatform,
+} from './sub2apiManagedAuth.js';
+import { refreshSub2ApiManagedSessionSingleflight } from './sub2apiRefreshSingleflight.js';
 
 type CheckinExecutionStatus = 'success' | 'failed' | 'skipped';
 
@@ -109,12 +115,21 @@ async function tryAutoRelogin(account: any, site: any): Promise<string | null> {
   );
   if (!result.success || !result.accessToken) return null;
 
+  const updates: Record<string, unknown> = {
+    accessToken: result.accessToken,
+    updatedAt: new Date().toISOString(),
+    status: account.status === 'expired' ? 'active' : account.status,
+  };
+  if (isSub2ApiPlatform(site.platform) && result.refreshToken) {
+    updates.extraConfig = patchAccountExtraConfig({
+      sub2apiAuth: result.tokenExpiresAt
+        ? { refreshToken: result.refreshToken, tokenExpiresAt: result.tokenExpiresAt }
+        : { refreshToken: result.refreshToken },
+    });
+  }
+
   await db.update(schema.accounts)
-    .set({
-      accessToken: result.accessToken,
-      updatedAt: new Date().toISOString(),
-      status: account.status === 'expired' ? 'active' : account.status,
-    })
+    .set(updates)
     .where(eq(schema.accounts.id, account.id))
     .run();
 
@@ -191,16 +206,56 @@ async function executeCheckinAccount(accountId: number, options?: CheckinOptions
 
   const accountProxyUrl = resolveProxyUrlFromExtraConfig(account.extraConfig);
   let activeAccessToken = account.accessToken;
+  let activeExtraConfig = account.extraConfig;
+  const managedAuth = isSub2ApiPlatform(site.platform)
+    ? getSub2ApiAuthFromExtraConfig(activeExtraConfig)
+    : null;
+  let managedRefreshAttempted = false;
+  if (managedAuth?.refreshToken && isManagedSub2ApiTokenDue(managedAuth.tokenExpiresAt)) {
+    managedRefreshAttempted = true;
+    try {
+      const refreshed = await refreshSub2ApiManagedSessionSingleflight({
+        account,
+        site,
+        currentAccessToken: activeAccessToken,
+        currentExtraConfig: activeExtraConfig,
+      });
+      activeAccessToken = refreshed.accessToken;
+      activeExtraConfig = refreshed.extraConfig;
+    } catch {}
+  }
+
   let result = await withAccountProxyOverride(accountProxyUrl,
     () => adapter.checkin(site.url, activeAccessToken, platformUserId));
 
   // Auto-relogin if token expired
   if (!result.success && shouldAttemptAutoRelogin(result.message)) {
-    const refreshedAccessToken = await tryAutoRelogin(account, site);
-    if (refreshedAccessToken) {
-      activeAccessToken = refreshedAccessToken;
-      result = await withAccountProxyOverride(accountProxyUrl,
-        () => adapter.checkin(site.url, activeAccessToken, platformUserId));
+    const refreshAuth = isSub2ApiPlatform(site.platform)
+      ? getSub2ApiAuthFromExtraConfig(activeExtraConfig)
+      : null;
+    if (refreshAuth?.refreshToken && !managedRefreshAttempted) {
+      managedRefreshAttempted = true;
+      try {
+        const refreshed = await refreshSub2ApiManagedSessionSingleflight({
+          account,
+          site,
+          currentAccessToken: activeAccessToken,
+          currentExtraConfig: activeExtraConfig,
+        });
+        activeAccessToken = refreshed.accessToken;
+        activeExtraConfig = refreshed.extraConfig;
+        result = await withAccountProxyOverride(accountProxyUrl,
+          () => adapter.checkin(site.url, activeAccessToken, platformUserId));
+      } catch {}
+    }
+
+    if (!result.success && shouldAttemptAutoRelogin(result.message)) {
+      const refreshedAccessToken = await tryAutoRelogin(account, site);
+      if (refreshedAccessToken) {
+        activeAccessToken = refreshedAccessToken;
+        result = await withAccountProxyOverride(accountProxyUrl,
+          () => adapter.checkin(site.url, activeAccessToken, platformUserId));
+      }
     }
   }
 

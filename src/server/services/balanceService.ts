@@ -224,12 +224,21 @@ async function tryAutoRelogin(account: any, site: any): Promise<string | null> {
   );
   if (!loginResult.success || !loginResult.accessToken) return null;
 
+  const updates: Record<string, unknown> = {
+    accessToken: loginResult.accessToken,
+    status: account.status === 'expired' ? 'active' : account.status,
+    updatedAt: new Date().toISOString(),
+  };
+  if (isSub2ApiPlatform(site.platform) && loginResult.refreshToken) {
+    updates.extraConfig = patchAccountExtraConfig({
+      sub2apiAuth: loginResult.tokenExpiresAt
+        ? { refreshToken: loginResult.refreshToken, tokenExpiresAt: loginResult.tokenExpiresAt }
+        : { refreshToken: loginResult.refreshToken },
+    });
+  }
+
   await db.update(schema.accounts)
-    .set({
-      accessToken: loginResult.accessToken,
-      status: account.status === 'expired' ? 'active' : account.status,
-      updatedAt: new Date().toISOString(),
-    })
+    .set(updates)
     .where(eq(schema.accounts.id, account.id))
     .run();
 

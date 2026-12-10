@@ -577,6 +577,14 @@ export async function accountsRoutes(app: FastifyInstance) {
       if (guessedPlatformUserId) {
         extraConfigPatch.platformUserId = guessedPlatformUserId;
       }
+      if ((site.platform || "").toLowerCase() === "sub2api" && loginResult.refreshToken) {
+        extraConfigPatch.sub2apiAuth = loginResult.tokenExpiresAt
+          ? {
+              refreshToken: loginResult.refreshToken,
+              tokenExpiresAt: loginResult.tokenExpiresAt,
+            }
+          : { refreshToken: loginResult.refreshToken };
+      }
       const extraConfig = mergeAccountExtraConfig(
         existing?.extraConfig,
         extraConfigPatch,
