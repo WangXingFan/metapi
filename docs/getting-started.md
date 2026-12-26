@@ -64,4 +64,4 @@ gemini
 cliproxyapi
 ```
 
-Lite 只负责账号与 Key 的管理，不提供下游代理转发入口。
+Lite 只负责账号与 Key 的管理，不提供下游代理转发入口。NBAPI 等 Sub2API 兼容站点会自动识别为 `sub2api`，无需单独选择平台。

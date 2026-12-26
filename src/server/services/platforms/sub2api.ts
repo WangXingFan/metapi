@@ -731,40 +731,104 @@ export class Sub2ApiAdapter extends BasePlatformAdapter {
     accessToken: string,
     _platformUserId?: number,
   ): Promise<CheckinResult> {
+    try {
+      return await this.checkinRedeem(baseUrl, accessToken);
+    } catch (error) {
+      const message = this.errorMessage(error);
+      if (!this.isCheckinEndpointMissing(message)) {
+        return { success: false, message };
+      }
+
+      try {
+        // Some Sub2API forks (for example NBAPI) replace the redeem check-in
+        // endpoints with a dedicated daily check-in workflow.
+        return await this.checkinDaily(baseUrl, accessToken);
+      } catch (dailyError) {
+        const dailyMessage = this.errorMessage(dailyError);
+        return {
+          success: false,
+          message: this.isCheckinEndpointMissing(dailyMessage)
+            ? 'checkin endpoint not found'
+            : dailyMessage,
+        };
+      }
+    }
+  }
+
+  private async checkinRedeem(baseUrl: string, accessToken: string): Promise<CheckinResult> {
     const endpoint = '/api/v1/redeem/checkin';
     const url = `${normalizeBaseUrl(baseUrl)}${endpoint}`;
     const headers = this.buildAuthHeader(accessToken);
-    try {
-      const current = this.parseSub2ApiEnvelope<any>(
-        await this.fetchJson<any>(url, { headers }),
-        endpoint,
-      );
-      if (current.checked_in === true || current.checkedIn === true) {
-        return { success: true, message: '今天已经签到' };
-      }
-      if (current.checked_in !== false && current.checkedIn !== false) {
-        return { success: false, message: `Invalid check-in status from ${endpoint}` };
-      }
-
-      const claimed = this.parseSub2ApiEnvelope<any>(
-        await this.fetchJson<any>(url, { method: 'POST', headers }),
-        endpoint,
-      );
-      const reward = this.parseNonNegativeNumber(claimed.reward);
-      return {
-        success: true,
-        message: reward !== undefined && reward > 0
-          ? `签到成功，获得 ${reward} 点`
-          : '签到成功',
-        reward: reward !== undefined && reward > 0 ? `${reward} 点` : undefined,
-      };
-    } catch (error: any) {
-      const message = typeof error?.message === 'string' ? error.message : String(error);
-      if (/HTTP 404|invalid url|not found/i.test(message)) {
-        return { success: false, message: 'checkin endpoint not found' };
-      }
-      return { success: false, message };
+    const current = this.parseSub2ApiEnvelope<any>(
+      await this.fetchJson<any>(url, { headers }),
+      endpoint,
+    );
+    if (current.checked_in === true || current.checkedIn === true) {
+      return { success: true, message: '今天已经签到' };
     }
+    if (current.checked_in !== false && current.checkedIn !== false) {
+      return { success: false, message: `Invalid check-in status from ${endpoint}` };
+    }
+
+    const claimed = this.parseSub2ApiEnvelope<any>(
+      await this.fetchJson<any>(url, { method: 'POST', headers }),
+      endpoint,
+    );
+    return this.buildCheckinClaimResult(claimed);
+  }
+
+  private async checkinDaily(baseUrl: string, accessToken: string): Promise<CheckinResult> {
+    const statusEndpoint = '/api/v1/user/daily-checkin';
+    const claimEndpoint = '/api/v1/user/daily-checkin/claim';
+    const headers = this.buildAuthHeader(accessToken);
+
+    const current = this.parseSub2ApiEnvelope<any>(
+      await this.fetchJson<any>(`${normalizeBaseUrl(baseUrl)}${statusEndpoint}`, { headers }),
+      statusEndpoint,
+    );
+    if (current.checked_in === true) {
+      return { success: true, message: '今天已经签到' };
+    }
+    if (current.checked_in !== false) {
+      return { success: false, message: `Invalid check-in status from ${statusEndpoint}` };
+    }
+
+    const claimed = this.parseSub2ApiEnvelope<any>(
+      await this.fetchJson<any>(`${normalizeBaseUrl(baseUrl)}${claimEndpoint}`, {
+        method: 'POST',
+        headers,
+      }),
+      claimEndpoint,
+    );
+    if (claimed.claimed === false || claimed.already_checked_in === true) {
+      return { success: true, message: '今天已经签到' };
+    }
+    if (claimed.claimed !== true) {
+      return { success: false, message: `Invalid check-in response from ${claimEndpoint}` };
+    }
+    return this.buildCheckinClaimResult(claimed);
+  }
+
+  private buildCheckinClaimResult(claimed: any): CheckinResult {
+    if (claimed.claimed === false || claimed.already_checked_in === true) {
+      return { success: true, message: '今天已经签到' };
+    }
+    const reward = this.parseNonNegativeNumber(claimed.reward);
+    return {
+      success: true,
+      message: reward !== undefined && reward > 0
+        ? `签到成功，获得 ${reward} 点`
+        : '签到成功',
+      reward: reward !== undefined && reward > 0 ? `${reward} 点` : undefined,
+    };
+  }
+
+  private errorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
+
+  private isCheckinEndpointMissing(message: string): boolean {
+    return /HTTP 404|invalid url|not found/i.test(message);
   }
 
   // --- Balance ---

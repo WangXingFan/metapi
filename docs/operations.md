@@ -51,6 +51,16 @@ Cookie 过期后，重新登录原站并在账户中“重新绑定 Session”�
 
 当前接入范围为 Cookie 验证、积分余额和签到。站内账号密码登录需要网页验证，API Key 管理与模型发现暂未接入。
 
+## NBAPI 账号与自动签到
+
+在“站点”页面添加 `https://nbapi.moyuhut.top`，平台会自动识别为 `sub2api`；NBAPI 是 Sub2API 兼容站点，也可手动选择“Sub2API / NBAPI”。
+
+在原站登录后，复制请求使用的 `Authorization: Bearer ...` 值（或登录后获取的 JWT access token）。在 Metapi 的“账户”页面导入凭据，选择“Session / Cookie”，粘贴 `Bearer ...` 或只填 token；平台用户 ID 可留空。
+
+添加后沿用现有余额刷新、账号 Key 同步、站点公告和签到调度。签到会先尝试标准 Sub2API 的 `/api/v1/redeem/checkin`，站点不提供时改用 NBAPI 的 `/api/v1/user/daily-checkin` 和 `/api/v1/user/daily-checkin/claim`；重复签到不计入新增奖励。余额仍按美元原值记录。JWT 过期后重新登录并“重新绑定 Session”。
+
+当前接入范围为 Session 验证、余额、每日签到、公告以及 Sub2API 兼容的账号 Key 与模型发现能力。
+
 ## 账户验证与并发签到
 
 导入 Session / Cookie 时，前台只验证账户身份，账号 Key 和余额通过添加后的后台任务同步。验证超时会中止正在进行的请求和后续重试；如提示需要平台用户 ID，请填写原站个人资料中的 ID。

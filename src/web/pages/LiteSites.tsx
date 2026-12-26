@@ -46,7 +46,7 @@ const PLATFORM_OPTIONS = [
   { value: "anyrouter", label: "anyrouter" },
   { value: "one-hub", label: "one-hub" },
   { value: "done-hub", label: "done-hub" },
-  { value: "sub2api", label: "sub2api" },
+  { value: "sub2api", label: "Sub2API / NBAPI" },
   { value: "flowrealm", label: "流光绘境（FlowRealm）" },
   { value: "emrank", label: "EMRank" },
   { value: "pipi", label: "皮皮智绘" },

@@ -164,10 +164,123 @@ describe('Sub2ApiAdapter', () => {
   });
 
   it('reports missing Sub2API check-in endpoint as unsupported', async () => {
-    await startServer((_req, res) => res.writeHead(404).end());
+    const requests: string[] = [];
+    await startServer((req, res) => {
+      requests.push(`${req.method} ${req.url}`);
+      res.writeHead(404).end();
+    });
     await expect(adapter.checkin(baseUrl, 'session-token')).resolves.toEqual({
       success: false,
       message: 'checkin endpoint not found',
+    });
+    expect(requests).toEqual([
+      'GET /api/v1/redeem/checkin',
+      'GET /api/v1/user/daily-checkin',
+    ]);
+  });
+
+  it('falls back to NBAPI daily check-in when the redeem endpoint is missing', async () => {
+    const requests: string[] = [];
+    await startServer((req, res) => {
+      requests.push(`${req.method} ${req.url}`);
+      if (req.url === '/api/v1/redeem/checkin') {
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('404 page not found');
+        return;
+      }
+      if (req.url === '/api/v1/user/daily-checkin' && req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          code: 0,
+          message: 'success',
+          data: { checked_in: false, reward: 0, balance: 95, min_reward: 5, max_reward: 20 },
+        }));
+        return;
+      }
+      if (req.url === '/api/v1/user/daily-checkin/claim' && req.method === 'POST') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          code: 0,
+          message: 'success',
+          data: { claimed: true, already_checked_in: false, reward: 18, balance: 95.9 },
+        }));
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    await expect(adapter.checkin(baseUrl, 'jwt-token')).resolves.toEqual({
+      success: true,
+      message: '签到成功，获得 18 点',
+      reward: '18 点',
+    });
+    expect(requests).toEqual([
+      'GET /api/v1/redeem/checkin',
+      'GET /api/v1/user/daily-checkin',
+      'POST /api/v1/user/daily-checkin/claim',
+    ]);
+  });
+
+  it('reports an already completed NBAPI daily check-in without claiming again', async () => {
+    const requests: string[] = [];
+    await startServer((req, res) => {
+      requests.push(`${req.method} ${req.url}`);
+      if (req.url === '/api/v1/redeem/checkin') {
+        res.writeHead(404).end();
+        return;
+      }
+      if (req.url === '/api/v1/user/daily-checkin' && req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          code: 0,
+          message: 'success',
+          data: { checked_in: true, reward: 18, balance: 95.9 },
+        }));
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    await expect(adapter.checkin(baseUrl, 'jwt-token')).resolves.toEqual({
+      success: true,
+      message: '今天已经签到',
+    });
+    expect(requests).toEqual([
+      'GET /api/v1/redeem/checkin',
+      'GET /api/v1/user/daily-checkin',
+    ]);
+  });
+
+  it('treats an NBAPI claim race as already checked in', async () => {
+    await startServer((req, res) => {
+      if (req.url === '/api/v1/redeem/checkin') {
+        res.writeHead(404).end();
+        return;
+      }
+      if (req.url === '/api/v1/user/daily-checkin' && req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          code: 0,
+          message: 'success',
+          data: { checked_in: false, reward: 0, balance: 95.9 },
+        }));
+        return;
+      }
+      if (req.url === '/api/v1/user/daily-checkin/claim' && req.method === 'POST') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          code: 0,
+          message: 'success',
+          data: { claimed: false, already_checked_in: true, reward: 18, balance: 95.9 },
+        }));
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    await expect(adapter.checkin(baseUrl, 'jwt-token')).resolves.toEqual({
+      success: true,
+      message: '今天已经签到',
     });
   });
 

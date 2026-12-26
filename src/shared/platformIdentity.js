@@ -17,6 +17,7 @@ export const PLATFORM_ALIASES = Object.assign(Object.create(null), {
   'done-hub': 'done-hub',
   veloera: 'veloera',
   sub2api: 'sub2api',
+  nbapi: 'sub2api',
   flowrealm: 'flowrealm',
   'flowrealm-go': 'flowrealm',
   emrank: 'emrank',
@@ -89,6 +90,7 @@ export function detectPlatformByUrlHint(url) {
   if (host === 'video.ooyyh.x10.mx') return 'catvideo';
   if (host === 'image.mlgb7.com') return 'lupi';
   if (host === 'studio.receler.com') return 'receler';
+  if (host === 'nbapi.moyuhut.top') return 'sub2api';
   if (host === 'chatgpt.com' && path.startsWith('/backend-api/codex')) return 'codex';
   if (host === 'api.anthropic.com' || (host === 'anthropic.com' && path.startsWith('/v1'))) return 'claude';
   if (

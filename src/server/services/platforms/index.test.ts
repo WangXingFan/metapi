@@ -90,6 +90,11 @@ describe('getAdapter platform aliases', () => {
     expect(adapter?.apiTokenCapabilities).toEqual({ create: false, update: false, delete: false });
   });
 
+  it('registers NBAPI as a Sub2API-compatible site', async () => {
+    expect(getAdapter('nbapi')?.platformName).toBe('sub2api');
+    expect((await detectPlatform('https://nbapi.moyuhut.top/'))?.platformName).toBe('sub2api');
+  });
+
   it('registers Receler for its known URL without advertising key management', async () => {
     const adapter = getAdapter('Receler Studio');
     expect(adapter?.platformName).toBe('receler');
