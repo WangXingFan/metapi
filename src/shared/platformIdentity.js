@@ -28,6 +28,10 @@ export const PLATFORM_ALIASES = Object.assign(Object.create(null), {
   receler: 'receler',
   'receler studio': 'receler',
   'receler-studio': 'receler',
+  mengma: 'mengma',
+  mengmaai: 'mengma',
+  'mengma-ai': 'mengma',
+  'mengma ai': 'mengma',
   openai: 'openai',
   codex: 'codex',
   'chatgpt-codex': 'codex',
@@ -91,6 +95,7 @@ export function detectPlatformByUrlHint(url) {
   if (host === 'image.mlgb7.com') return 'lupi';
   if (host === 'studio.receler.com') return 'receler';
   if (host === 'nbapi.moyuhut.top') return 'sub2api';
+  if (host === 'mengmaai.pro' || host === 'www.mengmaai.pro') return 'mengma';
   if (host === 'chatgpt.com' && path.startsWith('/backend-api/codex')) return 'codex';
   if (host === 'api.anthropic.com' || (host === 'anthropic.com' && path.startsWith('/v1'))) return 'claude';
   if (

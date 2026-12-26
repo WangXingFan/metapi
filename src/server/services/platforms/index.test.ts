@@ -95,6 +95,13 @@ describe('getAdapter platform aliases', () => {
     expect((await detectPlatform('https://nbapi.moyuhut.top/'))?.platformName).toBe('sub2api');
   });
 
+  it('registers MengMa AI for its check-in URL without advertising key management', async () => {
+    const adapter = getAdapter('MengMa AI');
+    expect(adapter?.platformName).toBe('mengma');
+    expect((await detectPlatform('https://mengmaai.pro/checkin'))?.platformName).toBe('mengma');
+    expect(adapter?.apiTokenCapabilities).toEqual({ create: false, update: false, delete: false });
+  });
+
   it('registers Receler for its known URL without advertising key management', async () => {
     const adapter = getAdapter('Receler Studio');
     expect(adapter?.platformName).toBe('receler');

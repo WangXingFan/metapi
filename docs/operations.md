@@ -61,6 +61,16 @@ Cookie 过期后，重新登录原站并在账户中“重新绑定 Session”�
 
 当前接入范围为 Session 验证、余额、每日签到、公告以及 Sub2API 兼容的账号 Key 与模型发现能力。
 
+## MengMa AI 账号与自动签到
+
+在“站点”页面添加 `https://mengmaai.pro`，也可直接粘贴签到页地址 `https://mengmaai.pro/checkin`，平台会自动识别为 `mengma`，也可手动选择“MengMa AI”。
+
+在原站通过邮箱或 Linux DO 登录，从浏览器开发者工具中复制 `Authorization: Bearer ...` 请求头（或登录后保存在 localStorage 的 `g2a_token`）。在 Metapi 的“账户”页面导入凭据，选择“Session / Cookie”，粘贴 `Bearer ...` 或只填 JWT；平台用户 ID 可留空。
+
+MengMa AI 的登录 JWT 带固定过期时间（当前为签发后 7 天），站点未提供刷新令牌或续期接口。过期后 Metapi 会提示重新绑定 Session；在原站重新登录并更新凭据即可。站点登录启用了 Cloudflare Turnstile 人机验证，Metapi 无法通过账号密码自动重登。
+
+添加后沿用现有余额刷新和签到调度。签到先读取当天状态，再领取随机余额奖励；重复签到不计入新增奖励。余额和奖励按原站人民币金额记录，不换算美元。当前接入范围为 Bearer 验证、余额和每日签到；API Key 管理与模型发现暂未接入。
+
 ## 账户验证与并发签到
 
 导入 Session / Cookie 时，前台只验证账户身份，账号 Key 和余额通过添加后的后台任务同步。验证超时会中止正在进行的请求和后续重试；如提示需要平台用户 ID，请填写原站个人资料中的 ID。

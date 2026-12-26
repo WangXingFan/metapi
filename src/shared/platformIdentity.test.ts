@@ -17,6 +17,7 @@ describe('platformIdentity', () => {
     expect(normalizePlatformAlias('Lupi')).toBe('lupi');
     expect(normalizePlatformAlias('Receler Studio')).toBe('receler');
     expect(normalizePlatformAlias('NBAPI')).toBe('sub2api');
+    expect(normalizePlatformAlias('MengMa AI')).toBe('mengma');
     expect(normalizePlatformAlias('')).toBe('');
   });
 
@@ -29,10 +30,13 @@ describe('platformIdentity', () => {
     expect(detectPlatformByUrlHint('https://image.mlgb7.com/')).toBe('lupi');
     expect(detectPlatformByUrlHint('https://studio.receler.com/')).toBe('receler');
     expect(detectPlatformByUrlHint('https://nbapi.moyuhut.top/')).toBe('sub2api');
+    expect(detectPlatformByUrlHint('https://mengmaai.pro/checkin')).toBe('mengma');
+    expect(detectPlatformByUrlHint('https://www.mengmaai.pro/')).toBe('mengma');
     expect(detectPlatformByUrlHint('https://image.mlgb7.com.evil.example')).toBeUndefined();
     expect(detectPlatformByUrlHint('https://video.ooyyh.x10.mx.evil.example')).toBeUndefined();
     expect(detectPlatformByUrlHint('https://studio.receler.com.evil.example')).toBeUndefined();
     expect(detectPlatformByUrlHint('https://nbapi.moyuhut.top.evil.example')).toBeUndefined();
+    expect(detectPlatformByUrlHint('https://mengmaai.pro.evil.example/checkin')).toBeUndefined();
     expect(detectPlatformByUrlHint('https://docs.emrank.tech')).toBeUndefined();
     expect(detectPlatformByUrlHint('https://images.aihappy.indevs.in.evil.example')).toBeUndefined();
     expect(detectPlatformByUrlHint('https://evil.example/?next=https://images.aihappy.indevs.in')).toBeUndefined();
