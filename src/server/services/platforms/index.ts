@@ -11,6 +11,7 @@ import { EmrankAdapter } from './emrank.js';
 import { PipiAdapter } from './pipi.js';
 import { CatVideoAdapter } from './catVideo.js';
 import { LupiAdapter } from './lupi.js';
+import { RecelerAdapter } from './receler.js';
 import { OpenAiAdapter } from './openai.js';
 import { CodexAdapter } from './codex.js';
 import { ClaudeAdapter } from './claude.js';
@@ -35,6 +36,7 @@ const adapters: PlatformAdapter[] = [
   new PipiAdapter(),
   new CatVideoAdapter(),
   new LupiAdapter(),
+  new RecelerAdapter(),
   new AnyRouterAdapter(),
   new DoneHubAdapter(),
   new OneHubAdapter(),

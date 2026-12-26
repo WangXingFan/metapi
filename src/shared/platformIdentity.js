@@ -24,6 +24,9 @@ export const PLATFORM_ALIASES = Object.assign(Object.create(null), {
   'pipi-zhihui': 'pipi',
   catvideo: 'catvideo',
   lupi: 'lupi',
+  receler: 'receler',
+  'receler studio': 'receler',
+  'receler-studio': 'receler',
   openai: 'openai',
   codex: 'codex',
   'chatgpt-codex': 'codex',
@@ -85,6 +88,7 @@ export function detectPlatformByUrlHint(url) {
   if (host === 'img.pipiwangcom.com') return 'pipi';
   if (host === 'video.ooyyh.x10.mx') return 'catvideo';
   if (host === 'image.mlgb7.com') return 'lupi';
+  if (host === 'studio.receler.com') return 'receler';
   if (host === 'chatgpt.com' && path.startsWith('/backend-api/codex')) return 'codex';
   if (host === 'api.anthropic.com' || (host === 'anthropic.com' && path.startsWith('/v1'))) return 'claude';
   if (

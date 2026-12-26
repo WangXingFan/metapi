@@ -90,6 +90,13 @@ describe('getAdapter platform aliases', () => {
     expect(adapter?.apiTokenCapabilities).toEqual({ create: false, update: false, delete: false });
   });
 
+  it('registers Receler for its known URL without advertising key management', async () => {
+    const adapter = getAdapter('Receler Studio');
+    expect(adapter?.platformName).toBe('receler');
+    expect((await detectPlatform('https://studio.receler.com/'))?.platformName).toBe('receler');
+    expect(adapter?.apiTokenCapabilities).toEqual({ create: false, update: false, delete: false });
+  });
+
   it('returns undefined for unknown platforms', () => {
     expect(getAdapter('unknown-platform')).toBeUndefined();
   });

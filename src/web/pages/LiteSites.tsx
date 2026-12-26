@@ -52,6 +52,7 @@ const PLATFORM_OPTIONS = [
   { value: "pipi", label: "皮皮智绘" },
   { value: "catvideo", label: "CatVideo" },
   { value: "lupi", label: "噜皮生图" },
+  { value: "receler", label: "Receler Studio" },
   { value: "openai", label: "openai" },
   { value: "claude", label: "claude" },
   { value: "gemini", label: "gemini" },

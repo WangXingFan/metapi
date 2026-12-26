@@ -15,6 +15,7 @@ describe('platformIdentity', () => {
     expect(normalizePlatformAlias('pipi-zhihui')).toBe('pipi');
     expect(normalizePlatformAlias('CatVideo')).toBe('catvideo');
     expect(normalizePlatformAlias('Lupi')).toBe('lupi');
+    expect(normalizePlatformAlias('Receler Studio')).toBe('receler');
     expect(normalizePlatformAlias('')).toBe('');
   });
 
@@ -25,8 +26,10 @@ describe('platformIdentity', () => {
     expect(detectPlatformByUrlHint('https://img.pipiwangcom.com/')).toBe('pipi');
     expect(detectPlatformByUrlHint('https://video.ooyyh.x10.mx/')).toBe('catvideo');
     expect(detectPlatformByUrlHint('https://image.mlgb7.com/')).toBe('lupi');
+    expect(detectPlatformByUrlHint('https://studio.receler.com/')).toBe('receler');
     expect(detectPlatformByUrlHint('https://image.mlgb7.com.evil.example')).toBeUndefined();
     expect(detectPlatformByUrlHint('https://video.ooyyh.x10.mx.evil.example')).toBeUndefined();
+    expect(detectPlatformByUrlHint('https://studio.receler.com.evil.example')).toBeUndefined();
     expect(detectPlatformByUrlHint('https://docs.emrank.tech')).toBeUndefined();
     expect(detectPlatformByUrlHint('https://images.aihappy.indevs.in.evil.example')).toBeUndefined();
     expect(detectPlatformByUrlHint('https://evil.example/?next=https://images.aihappy.indevs.in')).toBeUndefined();
